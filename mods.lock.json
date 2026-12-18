@@ -1,0 +1,27 @@
+{
+  "comentario": "Origem de cada mod em herdr-app/mods/. O README contava isso em prosa ('reaplicar se atualizar a partir deles'); aqui é máquina-legível, para que métrica, lint e auditoria não cobrem como nossos os ~13,6k linhas de terceiros/frozen forks. tests/herdr-ownership.test.mjs exige que todo mod do disco esteja classificado aqui e vice-versa.",
+  "campos": {
+    "origin": "ours = código nosso | upstream = veio de repo de terceiro, podemos ter patches locais | clone = cópia congelada de mod nativo do Herdr (o Herdr não atualiza clone; para pegar correção de upstream é re-clone e refazer as edições)",
+    "source": "de onde veio (repo, hub do Herdr, ou native <mod>@<versão>)",
+    "localChanges": "temos edição própria por cima do que veio",
+    "openedBy": "como a pessoa abre o mod quando ele não está em layout nem em tecla: cli | palette"
+  },
+  "externalRefs": {
+    "comentario": "Mods citados por keys.json/layouts que NÃO são versionados aqui: nativos do app (o Herdr já os traz) e hub-opcionais (instalar do hub do Herdr; o README traz as bindings sugeridas). tests/herdr-refs.test.mjs usa isto como allowlist — referência a mod fora de mods/ e desta lista é erro.",
+    "changes": "native",
+    "files": "native",
+    "picker": "native",
+    "workspace-chrome": "native",
+    "herdr-gitview": "hub: github.com/ChmaraX/herdr-gitview (MIT) — gitview, gitview-diff, gitview-tab, gitview-sidebar…",
+    "herdr-nvim": "hub: github.com/ChmaraX/herdr-nvim (MIT) — herdr-nvim, herdr-nvim-header…"
+  },
+  "mods": {
+    "projects": { "origin": "ours" },
+    "terminals-list": { "origin": "ours" },
+    "md-preview": { "origin": "ours", "openedBy": "cli", "nota": "sem tecla nem layout: abre por `herdr-app do pane.split --mod md-preview`; o leitor de .md é o ink" },
+    "theme-cycle": { "origin": "ours", "nota": "ctrl-alt-m; bloco flutuante vazio no layout dev (como o new-chat)" },
+    "github-diff": { "origin": "upstream", "source": "github.com/dias-oblivion/herdr-github-diff", "localChanges": true, "nota": "fork MIT de snappy-diff (Duarte Cardoso); licença em herdr-app/mods/github-diff/LICENSE.upstream" },
+    "tabs-dev": { "origin": "clone", "source": "native tabs-diff@0.6.0" },
+    "status-usage": { "origin": "clone", "source": "native workspace-status@0.1.11" }
+  }
+}

@@ -1,0 +1,9 @@
+# config do herdr-core (`hc`) — versão em tools/herdr/herdr-core/config.toml.
+# `install.sh` copia para ~/.config/herdr-core/config.toml; `install.sh export` traz de volta.
+
+# hc não digita nada por conta própria. Com notes ligado (o default) toda nota de
+# child — "<hc>t7v kid exited. Read: hc read t7v</hc>" — é colada no terminal, e o
+# terminal é o slot, não a sessão: a nota pendente de um child morto cai no primeiro
+# agent que abrir ali e vira turno dele. Coleta de workers é `hc wait` + DONE.md
+# (skills/dispatch), então nada se perde ao desligar.
+notes = false

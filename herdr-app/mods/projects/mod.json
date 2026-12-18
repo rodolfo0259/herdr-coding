@@ -1,0 +1,19 @@
+{
+  "place": "none",
+  "title": "Spaces",
+  "overlay": {
+    "kind": "popup",
+    "width": 220,
+    "height": 280
+  },
+  "palette": [
+    {
+      "title": "New worktree (task)",
+      "command": "projects.worktree",
+      "words": "worktree task ticket branch git checkout"
+    }
+  ],
+  "link_handlers": [
+    { "kind": "file", "pattern": "(?i)\\.md(?::\\d+){0,2}(?:#L\\d+(?:-L?\\d+)?)?[.,;:!?)\\]}'\"*`]*$" }
+  ]
+}

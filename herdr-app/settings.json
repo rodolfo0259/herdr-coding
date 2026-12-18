@@ -1,0 +1,12 @@
+{
+  "zoom": 1.0,
+  "sounds": {
+    "enabled": true
+  },
+  "font": "JetBrains Mono",
+  "font_size": 15,
+  "terminal_line_height": 1.2,
+  "font_ligatures": false,
+  "minimum_contrast": 1.0,
+  "appearance": "dark"
+}

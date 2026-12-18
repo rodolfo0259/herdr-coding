@@ -1,0 +1,10 @@
+[Unit]
+Description=Resume agents in recovered herdr-core terminals (run by herdr-resume.path)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%h/.local/bin/herdr-resume-agents
+
+[Install]
+WantedBy=default.target

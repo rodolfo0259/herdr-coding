@@ -1,0 +1,31 @@
+#!/bin/sh
+# herdr-mermaid <job.json>: draws mermaid blocks to PNG (see render.mjs next to it).
+# herdr-mermaid --which: prints the browser it would use and exits 0, or exits 1 when there is none.
+#   install.sh uses it so the browser list lives here only.
+set -eu
+dir=${HERDR_MERMAID_HOME:-$HOME/.local/share/herdr-devflow/mermaid}
+# render.mjs launches Firefox through WebDriver BiDi; it falls back to a Chrome when that is all there is.
+if [ -z "${HERDR_MERMAID_CHROME:-}" ]; then
+  for b in firefox google-chrome google-chrome-stable chromium chromium-browser brave-browser; do
+    p=$(command -v "$b" 2>/dev/null) || continue
+    HERDR_MERMAID_CHROME=$p; export HERDR_MERMAID_CHROME; break
+  done
+fi
+if [ "${1:-}" = "--which" ]; then
+  [ -n "${HERDR_MERMAID_CHROME:-}" ] || exit 1
+  printf '%s\n' "$HERDR_MERMAID_CHROME"
+  exit 0
+fi
+# Node comes from the highest stable nvm version when there (Herdr's exec and hooks may not load nvm), else PATH.
+# A escolha é a mesma do install.sh: tools/herdr/lib/node.sh, copiado para $dir/node.sh.
+node=${HERDR_MERMAID_NODE:-}
+if [ -z "$node" ]; then
+  if [ -r "$dir/node.sh" ]; then
+    . "$dir/node.sh"
+    node=$(find_node)
+  else
+    node=$(command -v node)
+  fi
+fi
+[ -n "$node" ] || { echo "herdr-mermaid: node not found" >&2; exit 127; }
+exec "$node" "$dir/render.mjs" "$@"

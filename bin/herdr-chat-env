@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# herdr-chat-env: wrapper dos templates de chat que o `hc run` dispara (pi/claude/codex).
+#
+# Por que existe: o herdr-core roda como unidade systemd TRANSIENTE (hc-serve-*), iniciada
+# sem os secrets do dotfiles; o hc run nasce do core, sem passar por .bashrc. Sem este
+# wrapper o worker não vê as variáveis de credenciais do MCP e todo servidor MCP que
+# resolve env no boot falha (pi: "Failed to resolve ... from environment variable").
+#
+# Lê o bash_exports do dotfiles (fonte única secrets/env/*.env; parseado como dados,
+# fail-closed em arquivo inseguro). Sem dotfiles no lugar: segue sem env extra.
+# Sem `set -u`: o bash_exports lê variáveis que o ambiente mínimo do herdr-core não tem
+# (ex.: $DOTFILES_HOME antes do próprio guard dele) e abortava o worker na hora.
+_exports=${HERDR_CHAT_ENV_FILE:-$HOME/void/dotfiles/bash/bash_exports}
+# shellcheck disable=SC1090
+[ -f "$_exports" ] && . "$_exports"
+exec "$@"

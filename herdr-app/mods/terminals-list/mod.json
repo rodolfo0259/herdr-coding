@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "title": "Shells",
+  "overlay": { "kind": "popup", "width": 210, "height": 150 },
+  "palette": [
+    { "title": "New shell in this space", "command": "terminals-list.new", "words": "terminal bash tab" },
+    { "title": "New Claude in this space", "command": "terminals-list.claude", "words": "agent claude code" },
+    { "title": "New Pi in this space", "command": "terminals-list.pi", "words": "agent pi" },
+    { "title": "Rename shell", "command": "pane.rename", "words": "name pane terminal" }
+  ]
+}

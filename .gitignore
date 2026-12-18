@@ -1,0 +1,6 @@
+# escritas pelo herdr dentro da pasta do mod: estado da máquina
+gpui-kit.d.ts
+jsconfig.json
+herdr.d.ts
+node_modules/
+.env
