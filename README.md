@@ -1,5 +1,7 @@
 # Herdr
 
+Devflow, sem frufrufru, só codar e resolver tarefas
+
 Config do Herdr app (`~/.config/herdr-app`) e do herdr core (`~/.config/herdr`), mais os
 extras do herdr-devflow (renderizador de mermaid e hook de plano do Claude). MIT.
 
