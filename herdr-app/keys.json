@@ -62,7 +62,12 @@
     "f2": "tab.rename",
     "shift-f2": "space.rename",
     "ctrl-shift-d": "mod.open:github-diff",
-    "ctrl-alt-m": "theme-cycle.next"
+    "ctrl-alt-m": "theme-cycle.next",
+    "ctrl-alt-e": "mod.open:herdr-nvim",
+    "ctrl-alt-o": "herdr-nvim.pick",
+    "ctrl-alt-shift-e": "herdr-nvim.reveal",
+    "ctrl-alt-shift-g": "mod.open:gitview-sidebar",
+    "ctrl-alt-g": "mod.open:gitview-tab"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",

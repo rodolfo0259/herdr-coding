@@ -10,6 +10,7 @@
     "comentario": "Mods citados por keys.json/layouts que NÃO são versionados aqui: nativos do app (o Herdr já os traz) e hub-opcionais (instalar do hub do Herdr; o README traz as bindings sugeridas). tests/herdr-refs.test.mjs usa isto como allowlist — referência a mod fora de mods/ e desta lista é erro.",
     "changes": "native",
     "files": "native",
+    "pane": "native",
     "picker": "native",
     "workspace-chrome": "native",
     "herdr-gitview": "hub: github.com/ChmaraX/herdr-gitview (MIT) — gitview, gitview-diff, gitview-tab, gitview-sidebar…",

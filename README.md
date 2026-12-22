@@ -230,13 +230,13 @@ aparecendo "aleatoriamente" em terminal novo.
   e para o herdr-nvim o prebuilt (v1.4.0) exige glibc ≥ 2.43 — onde ele falhar, build local:
   `git clone --branch <tag> https://github.com/ChmaraX/herdr-nvim && cd herdr-nvim && bash herdr-app/install.sh --install-nvim`
   (cargo; o `--install-nvim` baixa o Neovim oficial para `~/.local/share/herdr-nvim/nvim`, que o
-  da máquina era 0.9.5 < 0.10). O config versionado **não** os referencia mais: `keys.json` e
-  `layouts/dev.json` vieram limpos (`tests/herdr-refs.test.mjs` garante). Instalou e quer o setup
-  do autor? Adicione no `keys.json` (global): `"ctrl-alt-e": "mod.open:herdr-nvim"`,
-  `"ctrl-alt-o": "herdr-nvim.pick"`, `"ctrl-alt-shift-e": "herdr-nvim.reveal"`,
-  `"ctrl-alt-g": "mod.open:gitview-tab"`, `"ctrl-alt-shift-g": "mod.open:gitview-sidebar"`; e no
-  `dev.json`: `files`→`herdr-nvim`, `changes`→`gitview` (props `replaces`), header
-  `herdr-nvim-header` e bloco flutuante `herdr-nvim-sync` (`role: sync`).
+  da máquina era 0.9.5 < 0.10). Os dois fazem parte do padrão: **instale-os antes do
+  `install.sh`**, porque o config versionado os usa. `keys.json` (global): `ctrl-alt-e` abre o
+  herdr-nvim, `ctrl-alt-o` pick, `ctrl-alt-shift-e` reveal, `ctrl-alt-g` gitview-tab,
+  `ctrl-alt-shift-g` gitview-sidebar. `layouts/dev.json`: `files`→`herdr-nvim`,
+  `changes`→`gitview` (props `replaces`), header `herdr-nvim-header` e bloco flutuante
+  `herdr-nvim-sync` (`role: sync`). Sem os mods, as teclas não fazem nada e o layout `dev` mostra
+  o erro do mod; `mods.lock.json` → `externalRefs` declara os dois.
   Upgrade = re-rodar o instalador; se keys/layout mudaram, `install.sh export` e revisar o diff.
   Erro observado (2026-12-14): toast "herdr-nvim is not installed here" no canto inferior direito
   = launcher `mods/herdr-nvim/bin/herdr-nvim` ausente (bundle JS instalado, binário não — o prebuilt

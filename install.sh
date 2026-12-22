@@ -255,7 +255,7 @@ case "${1:-install}" in
     render_config >/dev/null   # .env inválido para antes de copiar qualquer coisa
   install_mods; install_mermaid; install_hook; install_resume; install_chat_templates
     echo "done. Switch with: herdr-app do layout.switch --name dev"
-    [[ -d "$app/mods/gitview" ]] || echo "optional (setup do autor): herdr-gitview e herdr-nvim do hub — README 'Gotchas' traz o install e as bindings"
+    [[ -d "$app/mods/gitview" ]] || echo "falta herdr-gitview/herdr-nvim do hub: o layout dev e as teclas usam os dois — README 'Gotchas' traz o install"
     [[ -d "$app/mods/herdr-nvim" ]] || echo "  github.com/ChmaraX/herdr-gitview | github.com/ChmaraX/herdr-nvim (MIT)" ;;
   *) die "usage: $0 [install|export|check|render-template <provider>]" ;;
 esac
