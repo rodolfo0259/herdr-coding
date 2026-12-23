@@ -50,8 +50,6 @@ arquivos versionados: `tests/herdr-portable.test.mjs` garante isso.
 | `herdr-app/themes/`, `keys.json`, `settings.json` | `~/.config/herdr-app/` (keys/settings ganham `.bak-<ts>` se mudarem) |
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
 | `herdr-core/config.toml` | `~/.config/herdr-core/config.toml` (o `hc`; `notes = false`) |
-| `bin/herdr-resume-agents` | `~/.local/bin/herdr-resume-agents` |
-| `systemd/herdr-resume.{path,service}` | `~/.config/systemd/user/` (ativa fica com a pessoa: `systemctl --user daemon-reload && systemctl --user enable --now herdr-resume.path`) |
 | `bin/herdr-mermaid`, `bin/render.mjs` | `~/.local/bin/`, `~/.local/share/herdr-devflow/mermaid/` (+ `npm i @mermaid-js/mermaid-cli`) |
 | `claude/herdr-plan-open.sh` | `~/.claude/scripts/`, registrado em `~/.claude/settings.json` (`PreToolUse` / `ExitPlanMode`) |
 | `claude/herdr-resume-label.sh` | `~/.claude/hooks/`, chamado pelo `SessionStart` já registrado em `~/.claude/settings.json` |
@@ -208,15 +206,15 @@ quando a pessoa abria `claude`/`pi`. Evidência: primeira mensagem de usuário d
 `~/.claude/projects/<projeto-codificado>/<sessão>.jsonl`. Coleta de workers
 não depende disso: `hc wait` + DONE.md (skill `dispatch`).
 
-**`bin/herdr-resume-agents` + `systemd/`.** O `hc` para os terminals `keep` e devolve um shell
-a eles; nada nele reabre o agent. A fonte é o label `herdr.resume=<cmd>` do terminal, escrito
-pelo session-start do próprio agent — claude: `claude/herdr-resume-label.sh` (instalado em
-`~/.claude/hooks/`);
-pi: `tools/pi/extensions/herdr-resume-label.ts`. O script roda na janela em que o socket do
-core aparece (boot, update, herdr-app reabrindo), **consome** o label (apaga antes de enviar)
-e só envia em terminal cujo foreground é shell. Sem consumo, o label de um claude que saiu
-daquele terminal há dias era redigitado em toda reabertura do herdr — uma sessão antiga
-aparecendo "aleatoriamente" em terminal novo.
+**`claude/herdr-resume-label.sh`.** Depois de um reboot ou queda, quem reabre o agent é o próprio
+`herdr-core`: terminal `keep` volta com o comando que o programa reportou por OSC 7577, ou com um
+shell se ninguém reportou (`hc --skill`). O pi reporta sozinho; o claude não, então este hook de
+`SessionStart` reporta `claude --resume <id>` com o pid dele. Sair do claude à mão apaga o
+registro: só volta o que estava aberto. Conferir: `resume.words` do terminal em
+`~/.local/state/herdr-core/default/terminals.json`.
+
+Substituiu um label + unit do systemd que esperava o core por 65s a partir do login; o core só
+sobe quando a pessoa abre o herdr-app, e o claude voltava como shell.
 
 ## Gotchas
 

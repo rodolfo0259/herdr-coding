@@ -68,7 +68,5 @@ test("install.sh leva o config do herdr-core e o resume à máquina; o export tr
   assert.match(install, /hcore=.*\/herdr-core/, "hcore não aponta para ~/.config/herdr-core");
   assert.match(install, /put "\$repo\/herdr-core\/config\.toml" "\$hcore\/config\.toml"/, "install não aplica herdr-core/config.toml");
   assert.ok(install.includes('cp "$hcore/config.toml" "$repo/herdr-core/'), "export não traz o config do herdr-core");
-  assert.match(install, /install -D -m 755 "\$repo\/bin\/herdr-resume-agents"/, "install não aplica o herdr-resume-agents");
-  assert.match(install, /install -D -m 644 "\$repo\/systemd\/\$u" "\$sysd\/\$u"/, "install não aplica as units do resume");
-  assert.ok(install.includes('install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh"'), "install não aplica o hook de label do claude");
+  assert.ok(install.includes('install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh"'), "install não aplica o hook de resume do claude");
 });

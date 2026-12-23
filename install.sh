@@ -21,7 +21,6 @@ claude=${CLAUDE_HOME:-$HOME/.claude}
 ink_cfg=${XDG_CONFIG_HOME:-$HOME/.config}/ink/config.toml   # leitor de markdown do painel Docs
 share=$HOME/.local/share/herdr-devflow/mermaid
 bin=${HERDR_BIN:-$HOME/.local/bin}
-sysd=${HERDR_SYSTEMD_HOME:-$HOME/.config/systemd/user}   # units que disparam o resume
 subagent=${HERDR_CHAT_SUBAGENT:-$HOME/.local/share/herdr-chat/current/bin/herdr-chat-subagent}  # alvo dos templates de chat
 # Files Herdr writes into each mod folder itself.
 herdr_owned=(--exclude jsconfig.json --exclude gpui-kit.d.ts --exclude herdr.d.ts --exclude node_modules)
@@ -74,12 +73,8 @@ export_live() {
   mkdir -p "$repo/ink"
   [[ -f "$ink_cfg" ]] && cp "$ink_cfg" "$repo/ink/"
   cp "$bin/herdr-mermaid" "$share/render.mjs" "$repo/bin/"
-  [[ -f "$bin/herdr-resume-agents" ]] && cp "$bin/herdr-resume-agents" "$repo/bin/"
   [[ -f "$bin/herdr-chat-env" ]] && cp "$bin/herdr-chat-env" "$repo/bin/"
   [[ -f "$claude/hooks/herdr-resume-label.sh" ]] && cp "$claude/hooks/herdr-resume-label.sh" "$repo/claude/"
-  for u in herdr-resume.path herdr-resume.service; do
-    [[ -f "$HOME/.config/systemd/user/$u" ]] && cp "$HOME/.config/systemd/user/$u" "$repo/systemd/"
-  done
   cp "$claude/scripts/herdr-plan-open.sh" "$repo/claude/"
   echo "exported to $repo — review with: git -C $repo diff --stat"
 }
@@ -157,15 +152,10 @@ print("  plan hook registered (settings.json backed up)")
 PY
 }
 
-# Restore dos agents depois de o core voltar: script em ~/.local/bin + as units que o disparam.
-# Enable/daemon-reload fica com a pessoa — mexer no systemd da sessão não é trabalho de install.
+# Restore do claude depois de o core voltar: o core reabre, o hook só diz a ele qual sessão.
 install_resume() {
-  install -D -m 755 "$repo/bin/herdr-resume-agents" "$bin/herdr-resume-agents"
   install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh"
-  for u in herdr-resume.path herdr-resume.service; do
-    install -D -m 644 "$repo/systemd/$u" "$sysd/$u"
-  done
-  echo "  herdr-resume-agents + units (ativa com: systemctl --user daemon-reload && systemctl --user enable --now herdr-resume.path)"
+  echo "  claude resume hook"
 }
 
 # Chat templates do hc run (pi/claude/codex): mesmo texto que o herdr-chat instala, mas o
@@ -227,7 +217,6 @@ check_drift() {
   cmp -s "$repo/herdr-app/settings.json" "$app/settings.json" || differs settings.json
   cmp -s "$repo/herdr/config.toml" "$core/config.toml" || differs herdr/config.toml
   cmp -s "$repo/herdr-core/config.toml" "$hcore/config.toml" || differs herdr-core/config.toml
-  cmp -s "$repo/bin/herdr-resume-agents" "$bin/herdr-resume-agents" || differs bin/herdr-resume-agents
   cmp -s "$repo/bin/herdr-chat-env" "$bin/herdr-chat-env" || differs bin/herdr-chat-env
   if [[ -x "$subagent" ]]; then
     for p in pi claude codex; do
@@ -235,9 +224,6 @@ check_drift() {
     done
   fi
   cmp -s "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh" || differs claude/herdr-resume-label.sh
-  for u in herdr-resume.path herdr-resume.service; do
-    cmp -s "$repo/systemd/$u" "$sysd/$u" || differs "systemd/$u"
-  done
   cmp -s "$repo/ink/config.toml" "$ink_cfg" || differs ink/config.toml
   if ((n)); then echo "herdr: $n item(s) differ from the repo; run: $repo/install.sh"; return 1; fi
   echo "herdr: machine in sync with the repo"

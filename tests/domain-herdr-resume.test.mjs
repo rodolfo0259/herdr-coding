@@ -1,93 +1,63 @@
-// Domínio do restore de agents do herdr-core: `herdr-resume-agents` restaura, no terminal de
-// cada um, a sessão que aquele terminal tinha — uma vez só. O bug que isto segura: o label
-// `herdr.resume` nunca era consumido, então toda reabertura do herdr (o socket reaparece → a
-// path unit dispara) redigitava num terminal parado no bash a sessão de um claude que saiu
-// dali há dias. Consumo antes do send + só terminal com shell em foreground.
+// Domínio do restore de agents depois de um reboot: quem reabre a sessão é o herdr-core, com o
+// comando que o próprio programa reportou por OSC 7577 (`hc --skill`, seção do keep). O pi reporta
+// sozinho; o claude não, e voltava como shell. `claude/herdr-resume-label.sh` reporta por ele.
+// O bug que isto segura: o restore antigo (label + unit do systemd) esperava o core por 65s a partir
+// do login, e o core só sobe quando a pessoa abre o herdr-app.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const script = join(repo, "bin/herdr-resume-agents");
+const hook = join(repo, "claude/herdr-resume-label.sh");
+const TOKEN = "dummy-token-replace-me";
+const SESSION = "00000000-0000-4000-8000-000000000001";
+const START = "\u001b]7577;";
+const END = "\u001b\\";
 
-const TERMS = [
-  { address: "t1", state: "live", keep: true, foreground: { name: "bash" }, labels: { "herdr.resume": "claude --resume AAA" } },
-  { address: "t2", state: "live", keep: true, foreground: { name: "claude" }, labels: { "herdr.resume": "pi --session /x.jsonl" } },
-  { address: "t3", state: "live", keep: true, foreground: { name: "bash" }, labels: {} },
-  { address: "t4", state: "finished", keep: true, foreground: null, labels: { "herdr.resume": "claude --resume DDD" } },
-  { address: "t5", state: "live", keep: false, foreground: { name: "bash" }, labels: { "herdr.resume": "claude --resume EEE" } },
-];
-
-// `hc` de mentira: atende ls/get pelo fixture e grava cada invocação em ordem num log.
-function fakeMachine() {
-  const root = mkdtempSync(join(tmpdir(), "herdr-resume-"));
-  const bin = join(root, "bin");
-  const log = join(root, "calls.log");
-  mkdirSync(bin, { recursive: true });
-  mkdirSync(join(root, "term"), { recursive: true });
-  writeFileSync(join(root, "term", "ls.json"), JSON.stringify({ terminals: TERMS.map((t) => ({ address: t.address, state: t.state })) }));
-  for (const t of TERMS) writeFileSync(join(root, "term", `${t.address}.json`), JSON.stringify(t));
-  const hc = `#!/usr/bin/env bash
-printf '%s\\n' "$*" >> ${JSON.stringify(log)}
-case "$1" in
-  ls) cat ${JSON.stringify(join(root, "term", "ls.json"))} ;;
-  get) cat ${JSON.stringify(join(root, "term"))}/"$2".json 2>/dev/null || exit 1 ;;
-esac
-exit 0
-`;
-  writeFileSync(join(bin, "hc"), hc);
-  chmodSync(join(bin, "hc"), 0o755);
-  writeFileSync(join(bin, "sleep"), "#!/usr/bin/env bash\nexit 0\n");
-  chmodSync(join(bin, "sleep"), 0o755);
-  return {
-    root,
-    log,
-    run: () => spawnSync("bash", [script], {
-      encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, HERDR_RESUME_LOCK: join(root, "lock"), HERDR_RESUME_LS: join(root, "ls.json") },
-    }),
-    done: () => rmSync(root, { recursive: true, force: true }),
-  };
+// O shell de fora faz o papel do claude: dono do pty (`script` cria um) e do pid reportado. O hook
+// roda como no claude: JSON no stdin, stdout capturado (`$(...)`), sem terminal nas próprias fds.
+function runHook({ token = TOKEN, input = JSON.stringify({ session_id: SESSION }), pty = true } = {}) {
+  const claude = `export CLAUDE_PID=$$; out=$(printf %s "$HOOK_INPUT" | sh "$HOOK"); echo "pid=$$ rc=$? stdout=[$out]"`;
+  const env = { ...process.env, HOOK: hook, HOOK_INPUT: input, OSC7577_TOKEN: token, FAKE_CLAUDE: claude };
+  if (!token) delete env.OSC7577_TOKEN;
+  const r = pty
+    ? spawnSync("script", ["-qec", 'exec bash -c "$FAKE_CLAUDE"', "/dev/null"], { encoding: "utf8", env })
+    : spawnSync("bash", ["-c", claude], { encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
 }
 
-test("restaura no terminal com shell e consome o label antes do send", () => {
-  const m = fakeMachine();
-  try {
-    const r = m.run();
-    assert.equal(r.status, 0, r.stderr);
-    const calls = readFileSync(m.log, "utf8").trim().split("\n");
-    assert.ok(calls.includes("label t1 herdr.resume="), `label não foi consumido:\n${calls.join(" | ")}`);
-    assert.ok(calls.includes("send t1 claude --resume AAA"), `send não foi para t1:\n${calls.join(" | ")}`);
-    assert.ok(calls.indexOf("label t1 herdr.resume=") < calls.indexOf("send t1 claude --resume AAA"),
-      "enviou antes de consumir: reabertura seguinte digita a mesma sessão de novo");
-  } finally { m.done(); }
+function parseReport(out) {
+  const from = out.indexOf(START);
+  assert.notEqual(from, -1, `nenhum OSC 7577 no terminal: ${JSON.stringify(out)}`);
+  const report = out.slice(from + START.length, out.indexOf(END, from));
+  const [body, mac] = report.split(":mac=");
+  return { body, mac, keys: Object.fromEntries(body.split(":").map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)])) };
+}
+
+test("claude em terminal do herdr reporta o comando que reabre a própria sessão", () => {
+  const out = runHook();
+  const { keys } = parseReport(out);
+  const argv = keys.argv.split(",").map((e) => Buffer.from(e, "base64").toString("utf8"));
+  assert.deepEqual(argv, ["claude", "--resume", SESSION]);
+  assert.ok(out.includes(`pid=${keys.pid} rc=0 stdout=[]`), `pid não é o do claude, ou o hook falou no stdout: ${out}`);
+  assert.ok(Math.abs(Date.now() / 1000 - Number(keys.time)) < 60, "time fora da janela de 60s: o core ignora");
 });
 
-test("não digita nada em terminal que já tem agent, sem label, finished ou sem keep", () => {
-  const m = fakeMachine();
-  try {
-    m.run();
-    const calls = readFileSync(m.log, "utf8");
-    for (const t of ["t2", "t3", "t4", "t5"]) {
-      assert.ok(!calls.includes(`send ${t}`), `injetou em ${t}:\n${calls}`);
-      assert.ok(!calls.includes(`label ${t} `), `consumiu label de ${t} sem enviar`);
-    }
-  } finally { m.done(); }
+test("o mac autentica o corpo com o token, e o token não vai para o terminal", () => {
+  const out = runHook();
+  const { body, mac } = parseReport(out);
+  assert.equal(mac, createHash("sha256").update(`${body}:${TOKEN}`).digest("hex"));
+  assert.ok(!out.includes(TOKEN));
 });
 
-test("sem hc que responde (core fora do ar) não envia nada", () => {
-  const m = fakeMachine();
-  try {
-    writeFileSync(join(m.root, "bin", "sleep"), "#!/usr/bin/env bash\nexit 0\n");
-    writeFileSync(join(m.root, "bin", "hc"), "#!/usr/bin/env bash\nexit 1\n");
-    chmodSync(join(m.root, "bin", "hc"), 0o755);
-    const r = m.run();
-    assert.equal(r.status, 0, r.stderr);
-    const calls = existsSync(m.log) ? readFileSync(m.log, "utf8") : "";
-    assert.ok(!calls.includes("send t1"));
-  } finally { m.done(); }
+test("sem token, sem session_id ou sem terminal (claude -p com pipe): não reporta nada", () => {
+  for (const [why, opts] of [["sem token", { token: "" }], ["sem session_id", { input: "{}" }], ["sem pty", { pty: false }]]) {
+    const out = runHook(opts);
+    assert.ok(!out.includes("7577"), `${why}: ${JSON.stringify(out)}`);
+    assert.ok(out.includes("rc=0 stdout=[]"), `${why}: ${JSON.stringify(out)}`);
+  }
 });
