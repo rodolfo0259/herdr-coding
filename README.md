@@ -172,9 +172,9 @@ O `dev` termina num único bloco `status-usage` em `props { providers: ["claude"
 mesmo estilo do footer nativo: máquina, branch, agentes, depois (à direita) o que sobra de cota de
 cada provedor com o ícone dele, e o atalho da paleta:
 
-- `Claude 5h 94% · 7d 19%` — endpoint de uso do Claude Code, na conta escolhida no rodapé
+- `Claude 5h 94% · wk 19%` — endpoint de uso do Claude Code, na conta escolhida no rodapé
   (`.credentials.json` da pasta dela).
-- `GO 99% · 89% · 66%` — OpenCode Go. `GET https://opencode.ai/inference/go/v1/usage` (doc
+- `GO 5h 99% · wk 89% · mo 66%` — OpenCode Go. `GET https://opencode.ai/inference/go/v1/usage` (doc
   `console/go#usage`) com a chave da conta escolhida; se houver uma salva no OpenCode
   (`~/.local/share/opencode/opencode.db`), é a dela, como no próprio OpenCode. Não depende de login no
   Console. Janelas: `5h` (rolling), `wk`, `mo`;
@@ -187,63 +187,40 @@ Sem `providers` a barra mostra Claude, GO e Codex.
 
 ## Contas dos agents (rodapé da barra lateral)
 
-O mod `accounts` escolhe a conta em que os **próximos** agents abrem. O rodapé mostra a do Claude; clicar
-abre o seletor: uma aba por agent (Claude, Codex, OpenCode Go), as contas e "Adicionar conta". Sessão
-aberta continua na conta em que nasceu. O Pi não tem aba: o provider dele é o OpenCode Go, então usa a
-conta escolhida lá.
+O mod `accounts` escolhe a conta em que os **próximos** agents abrem: uma aba por agent (Claude, Codex,
+OpenCode Go) e "Adicionar conta". Sessão aberta continua na conta em que nasceu. O Pi usa a conta do
+OpenCode Go, que é o provider dele.
 
-- **Onde vale:** botões Claude e Pi, `ctrl-alt-a`, "Open Claude here", o menu "+" (`new-menu-dev`) e a cota
-  na barra de limites. Comando digitado no shell, workers do `hc` e spaces de outra máquina usam a
-  conta principal de lá.
-- **Como guarda:** a principal do Claude e do Codex é a pasta de sempre (`~/.claude`, `~/.codex`). As outras
-  ficam em `~/.local/share/herdr-devflow/accounts/<agent>/<id>/` (0700). Login nunca é copiado de uma conta
-  para outra. O Herdr guarda e-mail, nome e apelido das contas em `~/.config/herdr-app/shared.json`, que o
-  `export` não traz para cá.
-- **Conta que saiu da lista** (logout ou pasta apagada): se era a escolhida, o Herdr avisa e volta para a
-  principal; depois de um novo login, escolha de novo.
-- **Remover:** não há botão. Escolha outra conta e depois apague a pasta (os links somem, o que eles
-  apontam fica).
-- **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e uma classe em `bin/herdr-account` (`list` em
-  JSON, `add` interativo).
+- **Onde vale:** botões Claude e Pi, `ctrl-alt-a`, "Open Claude here", menu "+" e barra de limites. Shell,
+  workers do `hc` e spaces de outra máquina usam a conta principal.
+- **Onde fica:** a principal do Claude e do Codex é a pasta de sempre; o resto, em
+  `~/.local/share/herdr-devflow/accounts/<agent>/<id>/`. Para remover uma conta, escolha outra e apague a pasta.
+- **Claude e Codex:** o login oficial roda numa aba. Só o login é separado; configuração, skills e conversas são
+  links para a principal. No Claude, os servidores MCP são copiados ao adicionar, com os tokens da configuração.
+- **OpenCode Go:** a conta é uma chave de API com um apelido, num arquivo 0600. Repetir o apelido troca a chave.
+- **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e uma classe em `bin/herdr-account`.
 
-### Claude e Codex
+### Configurar o OpenCode Go (uma vez)
 
-"Adicionar conta" roda o login oficial numa aba. A conta é uma pasta usada como `CLAUDE_CONFIG_DIR` ou
-`CODEX_HOME`, com login próprio; configuração, skills, instruções e conversas são links para a principal. O
-que passar a existir na principal depois não ganha link sozinho.
+1. "Adicionar conta": a primeira é a principal (`main`).
+2. Aponte os dois agents para a chave dela:
 
-- **Só do Claude:** o `.claude.json` é de cada conta. Servidores MCP (com os tokens que estiverem na
-  configuração deles) e pastas confiáveis são copiados uma vez, ao adicionar.
-- **Login vencido:** `/login` numa sessão da conta. "Adicionar conta" de novo também renova o de uma conta
-  adicional, sem duplicar (no Claude, só no Linux).
+```jsonc
+// ~/.config/opencode/opencode.json
+"providers": { "opencode-go": { "settings": { "apiKey": "{file:~/.local/share/herdr-devflow/accounts/opencode-go/main/key}" } } }
+// ~/.pi/agent/models.json
+{ "providers": { "opencode-go": { "apiKey": "!cat \"$HOME/.local/share/herdr-devflow/accounts/opencode-go/main/key\"" } } }
+```
 
-### OpenCode Go (OpenCode e Pi)
-
-A conta é uma chave de API com um apelido, que aparece no lugar do e-mail. Fica num arquivo 0600
-(`accounts/opencode-go/<id>/key`) e a sessão recebe o caminho dele, nunca a chave. A primeira que você
-adiciona é a principal (`main`). Para a principal valer, aponte os dois agents para o arquivo, uma vez:
-
-- `~/.config/opencode/opencode.json`:
-  `"providers": { "opencode-go": { "settings": { "apiKey": "{file:~/.local/share/herdr-devflow/accounts/opencode-go/main/key}" } } }`
-- `~/.pi/agent/models.json`:
-  `{ "providers": { "opencode-go": { "apiKey": "!cat \"$HOME/.local/share/herdr-devflow/accounts/opencode-go/main/key\"" } } }`
-
-Depois tire a credencial que cada um guardava: `opencode auth logout opencode-go`, `opencode auth logout opencode`
-(o Console, se estiver conectado) e, no Pi, `/logout`. Um Pi que já
-estava aberto precisa de `/reload`. Para trocar a chave de uma conta, adicione de novo com o mesmo apelido.
+3. Tire o login que cada um guardava: `opencode auth logout opencode-go`, `opencode auth logout opencode` (o
+   Console) e, no Pi, `/logout`. Pi já aberto precisa de `/reload`.
 
 ### Problemas conhecidos
 
-- **Credencial salva no próprio agent vence a escolha.** São três: a chave do Go salva por `/connect`, o login do
-  Console do OpenCode (se a organização dele tem o Go) e a chave salva por `/login` no Pi. Com o Console conectado,
-  as sessões do OpenCode usam a conta dele, e a barra de limites continua mostrando a da conta escolhida. Com uma
-  chave salva por `/connect`, a barra mostra a cota dessa chave, mas o Pi segue na conta escolhida. O seletor
-  avisa ("Vale o login do Console"); para a escolha valer, faça o logout.
-- **OpenCode, conversa reaberta usa a conta de agora**, não a de quando foi criada: o histórico é um só.
-- **OpenCode numa conta adicional roda com servidor próprio** (`--standalone`): o serviço em segundo plano é
-  um só para todas as sessões e não aceita uma chave por sessão.
-- **Depois de um reboot**, Claude e Pi voltam na conta em que estavam. Codex e OpenCode não voltam sozinhos (já
-  era assim): abra de novo e retome a conversa.
+- **Login salvo no próprio agent vence a escolha** (`/connect` ou Console no OpenCode, `/login` no Pi), e a barra
+  de limites pode mostrar a cota de outra conta. O seletor avisa ("Vale o login do Console"); refaça o passo 3.
+- **OpenCode:** conversa reaberta usa a conta escolhida agora, não a de quando foi criada.
+- **Reboot:** Claude e Pi voltam na conta deles; Codex e OpenCode não reabrem sozinhos.
 - **macOS:** a cota de uma conta adicional do Claude aparece como `—`.
 
 ## Mods de terceiros versionados
@@ -342,4 +319,4 @@ sobe quando a pessoa abre o herdr-app, e o claude voltava como shell.
 - Layouts são copiados com `cp` (sem `--delete`): um layout antigo no `~/.config/herdr-app`
   continua lá. Apague à mão se quiser a árvore idêntica ao repo.
 - Não versionados (estado de runtime): `shared.json` (lista de repos da barra Projetos,
-  larguras), `data/`, `view.json`, `window.json`, `layouts/.state/`.
+  larguras, e-mail das contas), `data/`, `view.json`, `window.json`, `layouts/.state/`.
