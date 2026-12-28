@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, props } from "herdr";
+import { spaces, agents, theme, run, window, keys, exec, home, readTextFile, props, shared } from "herdr";
 
 // The usage endpoints are rate limited; five minutes is fresh enough for a status bar.
 const REFRESH_MS = 5 * 60 * 1000;
@@ -12,13 +12,18 @@ const PROVIDERS = {
   codex: { name: "Codex", icon: "icons/codex.svg", tint: false },
 };
 
+// Folder of the Claude account picked in the sidebar's footer (mod accounts); "" is the main one.
+const claudeHome = () => shared("accounts.selected")?.claude?.home || "";
+
 // Normalized usage: { windows: [{ label, used, resetsAt (ms) }] } or { error }.
 async function claudeUsage() {
+  const account = claudeHome();
   let raw = null;
-  // macOS keeps Claude Code's OAuth credentials in the keychain; Linux in a file.
-  const r = await exec("security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"]).catch(() => null);
+  // macOS keeps Claude Code's OAuth credentials in the keychain; Linux in a file. The keychain entry
+  // of an added account has no documented name: there it reads as not logged in.
+  const r = account ? null : await exec("security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"]).catch(() => null);
   if (r && r.code === 0) raw = r.stdout.trim();
-  else raw = await readTextFile(`${home()}/.claude/.credentials.json`);
+  else raw = await readTextFile(`${account || `${home()}/.claude`}/.credentials.json`);
   const token = raw && JSON.parse(raw)?.claudeAiOauth?.accessToken;
   if (!token) return { error: "not logged in" };
   const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
@@ -78,14 +83,16 @@ export default class WorkspaceStatus extends View {
     cx.timer.every(REFRESH_MS, (cx) => this.refresh(cx));
   }
 
-  refresh(cx) {
+  refresh(cx, keys = this.providers) {
+    const account = this.account = claudeHome();
     const load = (key, fn) => cx.spawn(async (cx) => {
-      try { this.usage[key] = await fn(); }
-      catch (e) { this.usage[key] = { error: String(e?.message ?? e) }; }
+      const usage = await fn().catch((e) => ({ error: String(e?.message ?? e) }));
+      if (key === "claude" && account !== this.account) return; // the account changed meanwhile
+      this.usage[key] = usage;
       cx.notify();
     });
     const fns = { claude: claudeUsage, opencode: opencodeUsage, codex: codexUsage };
-    for (const key of this.providers) load(key, fns[key]);
+    for (const key of keys) load(key, fns[key]);
   }
 
   // The palette key as actually bound, not a hardcoded one; without a
@@ -129,7 +136,11 @@ export default class WorkspaceStatus extends View {
       .children(body);
   }
 
-  render() {
+  render(cx) {
+    if (claudeHome() !== this.account) { // another account picked: its quota, not the last one's
+      this.usage = { ...this.usage, claude: undefined };
+      this.refresh(cx, this.providers.filter((key) => key === "claude"));
+    }
     const t = theme();
     const space = spaces().find(s => s.active);
     const list = agents();

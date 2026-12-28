@@ -19,10 +19,12 @@ const END = "\u001b\\";
 
 // O shell de fora faz o papel do claude: dono do pty (`script` cria um) e do pid reportado. O hook
 // roda como no claude: JSON no stdin, stdout capturado (`$(...)`), sem terminal nas próprias fds.
-function runHook({ token = TOKEN, input = JSON.stringify({ session_id: SESSION }), pty = true } = {}) {
+function runHook({ token = TOKEN, input = JSON.stringify({ session_id: SESSION }), pty = true, account = "" } = {}) {
   const claude = `export CLAUDE_PID=$$; out=$(printf %s "$HOOK_INPUT" | sh "$HOOK"); echo "pid=$$ rc=$? stdout=[$out]"`;
   const env = { ...process.env, HOOK: hook, HOOK_INPUT: input, OSC7577_TOKEN: token, FAKE_CLAUDE: claude };
   if (!token) delete env.OSC7577_TOKEN;
+  delete env.CLAUDE_CONFIG_DIR; // a de quem roda o teste não conta
+  if (account) env.CLAUDE_CONFIG_DIR = account;
   const r = pty
     ? spawnSync("script", ["-qec", 'exec bash -c "$FAKE_CLAUDE"', "/dev/null"], { encoding: "utf8", env })
     : spawnSync("bash", ["-c", claude], { encoding: "utf8", env });
@@ -45,6 +47,12 @@ test("claude em terminal do herdr reporta o comando que reabre a própria sessã
   assert.deepEqual(argv, ["claude", "--resume", SESSION]);
   assert.ok(out.includes(`pid=${keys.pid} rc=0 stdout=[]`), `pid não é o do claude, ou o hook falou no stdout: ${out}`);
   assert.ok(Math.abs(Date.now() / 1000 - Number(keys.time)) < 60, "time fora da janela de 60s: o core ignora");
+});
+
+test("sessão de outra conta reabre na conta em que nasceu", () => {
+  const { keys } = parseReport(runHook({ account: "/contas/b c" }));
+  const argv = keys.argv.split(",").map((e) => Buffer.from(e, "base64").toString("utf8"));
+  assert.deepEqual(argv, ["env", "CLAUDE_CONFIG_DIR=/contas/b c", "claude", "--resume", SESSION]);
 });
 
 test("o mac autentica o corpo com o token, e o token não vai para o terminal", () => {

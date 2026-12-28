@@ -21,17 +21,19 @@ function machine() {
   const bin = join(root, "bin");
   const sub = join(root, "herdr-chat-subagent");
   const xdg = join(root, "xdg");
+  const claude = join(root, "claude"); // nunca o ~/.claude de quem roda o teste
   mkdirSync(join(xdg, "ink"), { recursive: true });
   for (const d of [core, hcore, bin]) mkdirSync(d, { recursive: true });
   cpSync(join(herdr, "herdr-app"), app, { recursive: true });
   cpSync(join(herdr, "herdr/config.toml"), join(core, "config.toml"));
   cpSync(join(herdr, "herdr-core/config.toml"), join(hcore, "config.toml"));
   cpSync(join(herdr, "ink/config.toml"), join(xdg, "ink/config.toml"));
-  cpSync(join(herdr, "bin/herdr-chat-env"), join(bin, "herdr-chat-env"));
+  for (const f of ["herdr-chat-env", "herdr-claude-account"]) cpSync(join(herdr, "bin", f), join(bin, f));
+  cpSync(join(herdr, "claude/herdr-resume-label.sh"), join(claude, "hooks/herdr-resume-label.sh"));
   // HERDR_ENV_FILE aponta para um .env que não existe: a máquina de teste usa os padrões neutros,
   // que são o que o repo versiona. O .env real desta máquina não entra no teste.
   const env = {
-    ...process.env, HERDR_APP_HOME: app, HERDR_HOME: core, HERDR_CORE_HOME: hcore,
+    ...process.env, HERDR_APP_HOME: app, HERDR_HOME: core, HERDR_CORE_HOME: hcore, CLAUDE_HOME: claude,
     HERDR_BIN: bin, XDG_CONFIG_HOME: xdg, HERDR_ENV_FILE: join(root, "sem-env"),
     HERDR_CHAT_SUBAGENT: sub,
   };
@@ -69,12 +71,13 @@ test("check: mod, layout, keys, settings, config do herdr e do ink velhos → rc
     writeFileSync(join(m.core, "config.toml"), "# velho\n");
     writeFileSync(join(m.hcore, "config.toml"), "# velho\n");
     writeFileSync(join(m.bin, "herdr-chat-env"), "#!/usr/bin/env bash\n");
+    writeFileSync(join(m.bin, "herdr-claude-account"), "# velho\n");
     writeFileSync(join(m.hcore, "templates/pi-chat.md"), "---\ncommand: '/no/env/pi'\n---\n");
     writeFileSync(join(m.xdg, "ink/config.toml"), "width = 120\n");
     const r = m.check();
     assert.equal(r.status, 1, r.stdout + r.stderr);
     for (const what of ["mod projects", "layout dev", "keys.json", "settings.json", "herdr/config.toml",
-      "herdr-core/config.toml", "ink/config.toml", "bin/herdr-chat-env",
+      "herdr-core/config.toml", "ink/config.toml", "bin/herdr-chat-env", "bin/herdr-claude-account",
       "template pi-chat"]) {
       assert.match(r.stdout, new RegExp(`differs: ${what.replace(".", "\\.")}\\b`), `não nomeou ${what}:\n${r.stdout}`);
     }

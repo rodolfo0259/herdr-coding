@@ -36,7 +36,7 @@ test("blocos compartilhados são cópia exata entre os mods", () => {
       else byName.set(name, { body, file });
     }
   }
-  assert.deepEqual([...byName.keys()].sort(), ["git-space"]);
+  assert.deepEqual([...byName.keys()].sort(), ["account-launch", "git-space"]);
 });
 
 test("um bloco compartilhado não pode existir em um mod só", () => {
@@ -74,6 +74,22 @@ test("spaceOf: um space por projeto, nome = basename do repo", () => {
     assert.equal(lib.spaceOf(spaces, REPOS[0]).id, "s1", "por nome vence");
     assert.equal(lib.spaceOf(spaces, REPOS[1]).id, "s2", "senão por pasta");
     assert.equal(lib.spaceOf(spaces, "/home/u/ws/otrozo"), null, "space de outra máquina não conta");
+  }
+});
+
+test("withAccount: a conta escolhida vai na frente do argv, e só do agent dela", () => {
+  const launch = ["env", "CLAUDE_CONFIG_DIR=/home/u/contas/b"];
+  const selected = { claude: { id: "b", home: "/home/u/contas/b", launch } };
+  for (const lib of [projects, terminals]) {
+    assert.deepEqual(lib.withAccount(["claude"], undefined, ""), ["claude"], "sem seleção: a conta principal");
+    assert.deepEqual(lib.withAccount(["claude"], { claude: { id: "main", home: "", launch: [] } }, ""), ["claude"]);
+    assert.deepEqual(lib.withAccount(["claude"], selected, ""), [...launch, "claude"]);
+    assert.deepEqual(lib.withAccount(["claude"], selected, undefined), [...launch, "claude"]);
+    assert.deepEqual(lib.withAccount(["claude"], selected, "servidor"), ["claude"], "caminho local não existe em outra máquina");
+    assert.deepEqual(lib.withAccount(["pi"], selected, ""), ["pi"], "outro agent não muda");
+    assert.equal(lib.withAccount(undefined, selected, ""), undefined, "shell sem argv continua sem argv");
+    assert.deepEqual(lib.withAccount(["claude"], { claude: { launch: "env X=1" } }, ""), ["claude"], "seleção estragada é ignorada");
+    assert.deepEqual(selected.claude.launch, launch, "não altera a seleção");
   }
 });
 

@@ -32,6 +32,15 @@ export function spaceOf(spaces, repo) {
 }
 /* shared:end */
 
+/* shared:begin account-launch */
+/** `argv` na conta escolhida no rodapé (mod accounts, shared("accounts.selected")): o prefixo `launch`
+ *  dela vai na frente. Sem escolha, na conta principal ou em outra máquina, o argv não muda. */
+export function withAccount(argv, selected, machine) {
+  const launch = machine ? null : selected?.[argv?.[0]]?.launch;
+  return Array.isArray(launch) ? [...launch, ...argv] : argv;
+}
+/* shared:end */
+
 /**
  * Drops what an agent puts before its title: a status glyph or spinner and the separator after it,
  * and Codex's "[ ! ] " mark; keeps a leading bracket or quote (same rule as the agents mod).

@@ -74,6 +74,7 @@ export_live() {
   [[ -f "$ink_cfg" ]] && cp "$ink_cfg" "$repo/ink/"
   cp "$bin/herdr-mermaid" "$share/render.mjs" "$repo/bin/"
   [[ -f "$bin/herdr-chat-env" ]] && cp "$bin/herdr-chat-env" "$repo/bin/"
+  [[ -f "$bin/herdr-claude-account" ]] && cp "$bin/herdr-claude-account" "$repo/bin/"
   [[ -f "$claude/hooks/herdr-resume-label.sh" ]] && cp "$claude/hooks/herdr-resume-label.sh" "$repo/claude/"
   cp "$claude/scripts/herdr-plan-open.sh" "$repo/claude/"
   echo "exported to $repo — review with: git -C $repo diff --stat"
@@ -158,6 +159,12 @@ install_resume() {
   echo "  claude resume hook"
 }
 
+# Lista e adiciona contas do Claude Code; o mod accounts chama pelo caminho ~/.local/bin.
+install_accounts() {
+  install -D -m 755 "$repo/bin/herdr-claude-account" "$bin/herdr-claude-account"
+  echo "  claude accounts"
+}
+
 # Chat templates do hc run (pi/claude/codex): mesmo texto que o herdr-chat instala, mas o
 # command passa por bin/herdr-chat-env — o core é unidade transiente sem os secrets do
 # dotfiles e o terminal do worker não lê .bashrc; sem o wrapper o MCP do worker não sobe.
@@ -218,6 +225,7 @@ check_drift() {
   cmp -s "$repo/herdr/config.toml" "$core/config.toml" || differs herdr/config.toml
   cmp -s "$repo/herdr-core/config.toml" "$hcore/config.toml" || differs herdr-core/config.toml
   cmp -s "$repo/bin/herdr-chat-env" "$bin/herdr-chat-env" || differs bin/herdr-chat-env
+  cmp -s "$repo/bin/herdr-claude-account" "$bin/herdr-claude-account" || differs bin/herdr-claude-account
   if [[ -x "$subagent" ]]; then
     for p in pi claude codex; do
       render_chat_template "$p" | cmp -s - "$hcore/templates/$p-chat.md" || differs "template $p-chat"
@@ -239,7 +247,7 @@ case "${1:-install}" in
     for c in herdr-app rsync jq python3; do need "$c"; done
     [[ -d "$app" ]] || die "no $app; open the Herdr app once, then run again"
     render_config >/dev/null   # .env inválido para antes de copiar qualquer coisa
-  install_mods; install_mermaid; install_hook; install_resume; install_chat_templates
+  install_accounts; install_mods; install_mermaid; install_hook; install_resume; install_chat_templates
     echo "done. Switch with: herdr-app do layout.switch --name dev"
     [[ -d "$app/mods/gitview" ]] || echo "falta herdr-gitview/herdr-nvim do hub: o layout dev e as teclas usam os dois — README 'Gotchas' traz o install"
     [[ -d "$app/mods/herdr-nvim" ]] || echo "  github.com/ChmaraX/herdr-gitview | github.com/ChmaraX/herdr-nvim (MIT)" ;;

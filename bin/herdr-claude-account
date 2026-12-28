@@ -1,0 +1,157 @@
+#!/usr/bin/env -S python3 -I
+"""Contas do Claude Code para o mod `accounts` do Herdr.
+
+  herdr-claude-account list   JSON [{id, email, name, home, launch}], a principal primeiro
+  herdr-claude-account add    pasta nova + login oficial (`claude auth login`), num terminal
+
+A principal é a de sempre (~/.claude, sem variável). Cada conta a mais é uma pasta própria usada
+como CLAUDE_CONFIG_DIR: login e .claude.json são dela; skills, plugins, configurações, instruções e
+histórico são links para ~/.claude. Credencial nunca é copiada nem impressa: quem grava é o claude.
+Refazer o login de uma conta da lista move a credencial nova para a pasta que ela já tinha.
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HOME = Path.home()
+MAIN = HOME / ".claude"
+ROOT = Path(os.environ.get("HERDR_ACCOUNTS_DIR") or HOME / ".local/share/herdr-devflow/accounts") / "claude"
+
+# O que é comum às contas. Fora daqui fica por conta: login, daemon, sessões vivas, caches.
+SHARED = (
+    "projects", "file-history", "history.jsonl", "plans", "todos", "tasks",
+    "skills", "agents", "commands", "rules", "hooks", "scripts", "output-styles", "workflows", "plugins",
+    "settings.json", "keybindings.json",
+)
+# Do .claude.json da principal só isto vem junto, uma vez. O resto identifica a conta dela.
+STATE_KEYS = ("hasCompletedOnboarding", "lastOnboardingVersion", "theme", "installMethod", "autoUpdates", "mcpServers")
+PROJECT_KEYS = (
+    "hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved", "hasClaudeMdExternalIncludesWarningShown",
+    "mcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers",
+)
+
+
+def read_state(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def identity(state):
+    who = state.get("oauthAccount")
+    return who if isinstance(who, dict) and who.get("emailAddress") else {}
+
+
+def key_of(who):
+    return who.get("accountUuid") or who.get("emailAddress"), who.get("organizationUuid")
+
+
+def found():
+    """[(id, home, identidade)]: a principal sempre; as outras, só com login concluído."""
+    extra = sorted(d for d in ROOT.iterdir() if d.is_dir()) if ROOT.is_dir() else []
+    logged = [(d.name, str(d), identity(read_state(d / ".claude.json"))) for d in extra]
+    return [("main", "", identity(read_state(HOME / ".claude.json")))] + [a for a in logged if a[2]]
+
+
+def accounts():
+    rows = found()
+    emails = [who.get("emailAddress", "") for _, _, who in rows]
+
+    def row(ident, home, who):
+        email = who.get("emailAddress", "")
+        name = who.get("fullName") or who.get("displayName") or ""
+        # O mesmo e-mail pode ter um login por organização: aí a organização diz qual é qual.
+        if email and emails.count(email) > 1 and who.get("organizationName"):
+            name = " · ".join(p for p in (name, who["organizationName"]) if p)
+        launch = ["env", f"CLAUDE_CONFIG_DIR={home}"] if home else []
+        return {"id": ident, "email": email, "name": name, "home": home, "launch": launch}
+
+    return [row(*r) for r in rows]
+
+
+def seed(home):
+    """Os links para a principal e o .claude.json inicial, sem a identidade dela."""
+    names = [n for n in SHARED if (MAIN / n).exists()] + sorted(p.name for p in MAIN.glob("*.md"))
+    for name in names:
+        (home / name).symlink_to(MAIN / name)
+    main = read_state(HOME / ".claude.json")
+    state = {k: main[k] for k in STATE_KEYS if k in main}
+    projects = {
+        path: {k: p[k] for k in PROJECT_KEYS if k in p}
+        for path, p in (main.get("projects") or {}).items() if isinstance(p, dict)
+    }
+    state["projects"] = {path: p for path, p in projects.items() if p}
+    # .claude.json pode ter token em mcpServers: nasce 600, como o claude o mantém.
+    fd = os.open(home / ".claude.json", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2, ensure_ascii=False)
+
+
+def renew(home, new):
+    """Move o login recém-feito para a pasta que a conta já tem: o id e as sessões abertas ficam."""
+    credentials = new / ".credentials.json"
+    if not home or not credentials.is_file():  # a principal não é tocada; no macOS o login fica no keychain
+        return "já estava na lista. Se o login dela venceu, use /login numa sessão dessa conta."
+    os.replace(credentials, Path(home) / ".credentials.json")
+    return "já estava na lista; o login foi renovado."
+
+
+def login():
+    """rc e mensagem. A pasta nova só fica se o login criou uma conta que ainda não existia."""
+    ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
+    home = Path(tempfile.mkdtemp(prefix=f"{int(time.time())}-", dir=ROOT))  # 0700
+    keep = False
+    try:
+        known = {key_of(who): home_of for _, home_of, who in found() if who}
+        seed(home)
+        rc = subprocess.run(["claude", "auth", "login"], env={**os.environ, "CLAUDE_CONFIG_DIR": str(home)}).returncode
+        who = identity(read_state(home / ".claude.json"))
+        if rc != 0 or not who:
+            return 1, "Login não concluído. Nenhuma conta foi adicionada."
+        if key_of(who) in known:
+            return 0, f"{who['emailAddress']} {renew(known[key_of(who)], home)}"
+        keep = True
+        return 0, f"{who['emailAddress']} adicionada. Escolha a conta no rodapé do Herdr."
+    except FileNotFoundError:
+        return 1, "`claude` não está no PATH."
+    finally:
+        if not keep:
+            shutil.rmtree(home)  # remove os links, não o que eles apontam
+
+
+def add():
+    # Fechar a aba no meio do login também passa pelo `finally` acima.
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda *_: sys.exit(1))
+    try:
+        rc, message = login()
+    except KeyboardInterrupt:
+        rc, message = 1, "Login cancelado. Nenhuma conta foi adicionada."
+    print(f"\n{message}")
+    try:
+        input("Enter para fechar. ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+    return rc
+
+
+def main(argv):
+    if argv == ["list"]:
+        print(json.dumps(accounts(), ensure_ascii=False))
+        return 0
+    if argv == ["add"]:
+        return add()
+    print("uso: herdr-claude-account list|add", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

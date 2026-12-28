@@ -19,6 +19,7 @@
   "mods": {
     "projects": { "origin": "ours" },
     "terminals-list": { "origin": "ours" },
+    "accounts": { "origin": "ours" },
     "md-preview": { "origin": "ours", "openedBy": "cli", "nota": "sem tecla nem layout: abre por `herdr-app do pane.split --mod md-preview`; o leitor de .md é o ink" },
     "theme-cycle": { "origin": "ours", "nota": "ctrl-alt-m; bloco flutuante vazio no layout dev (como o new-chat)" },
     "github-diff": { "origin": "upstream", "source": "github.com/dias-oblivion/herdr-github-diff", "localChanges": true, "nota": "fork MIT de snappy-diff (Duarte Cardoso); licença em herdr-app/mods/github-diff/LICENSE.upstream" },

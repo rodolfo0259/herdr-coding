@@ -12,7 +12,7 @@ import {
   agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay,
   closeOverlay, props, window, layout, home, nextCommand, checking,
 } from "herdr";
-import { baseName, ownerOf, rowLabel, RANK, kidStatus, duration, placeOf, spaceOf, agentTargets } from "./lib.js";
+import { baseName, ownerOf, rowLabel, RANK, kidStatus, duration, placeOf, spaceOf, agentTargets, withAccount } from "./lib.js";
 import { ENV } from "./config.js"; // HERDR_WORKSPACE_DIR: tools/herdr/.env
 
 const CONFIRM_MS = 3000; // a close asks again for this long
@@ -46,6 +46,9 @@ function showTerminalArea() {
   if (find(layout(), "work-main")) run("layout.select", { stack: "work-main", child: "term" });
 }
 
+// The account picked in the sidebar's footer (mod accounts) goes in front of the agent's argv.
+const forAccount = (argv, machine = "") => withAccount(argv, shared("accounts.selected"), machine);
+
 const AGENTS = {
   claude: { name: "Claude", argv: ["claude"], icon: "icons/claude.svg", tint: false },
   pi: { name: "Pi", argv: ["pi"], icon: "icons/pi.svg", tint: true },
@@ -55,7 +58,7 @@ const AGENTS = {
 // Same as projects.
 function openIn(repo, folder, argv) {
   const space = spaceOf(spaces(), repo);
-  const args = argv ? { folder, argv } : { folder };
+  const args = argv ? { folder, argv: forAccount(argv) } : { folder };
   if (space) run("tab.new", { ...args, space: space.id });
   else run("space.new", { ...args, name: baseName(repo), machine: "" });
   showTerminalArea();
@@ -63,8 +66,9 @@ function openIn(repo, folder, argv) {
 
 // A new tab in the shown space (its own folder), so it stays with that project's tabs.
 function openHere(fallback, argv) {
-  const args = argv ? { argv } : {};
-  if (spaces().some((s) => s.active)) run("tab.new", args);
+  const active = spaces().find((s) => s.active);
+  const args = argv ? { argv: forAccount(argv, active?.machine) } : {};
+  if (active) run("tab.new", args);
   else run("space.new", { ...args, folder: fallback, machine: "" });
   showTerminalArea();
 }
@@ -115,7 +119,7 @@ export default class TerminalsList extends View {
     const list = agentTargets(savedRepos(), spaces());
     const pick = (x) => {
       if (x.space) {
-        run("tab.new", { space: x.space, folder: x.folder, argv: agent.argv });
+        run("tab.new", { space: x.space, folder: x.folder, argv: forAccount(agent.argv) });
         showTerminalArea();
       } else openIn(x.repo, x.folder, agent.argv);
       closeOverlay(props().overlay);

@@ -61,6 +61,16 @@
           "size": {
             "px": 69
           }
+        },
+        {
+          "id": "accounts",
+          "type": "block",
+          "content": {
+            "mod": "accounts"
+          },
+          "size": {
+            "px": 41
+          }
         }
       ],
       "size": {

@@ -24,7 +24,7 @@ import { readdir } from "fs/promises";
 import {
   DEFAULT_BRANCHES, parseWorktrees, visibleWorktrees, countChanges, parseAheadBehind, mainCheckout,
   baseName, ownerOf, topStatus, parsePlanList, parsePlanEvent, colorOf, planTitle, ago, pool, spaceOf, shellPane,
-  inkArgs, tabName, baseRef, branchProblem, worktreeAdd, worktreeRemove, firstOutsideRepo,
+  inkArgs, tabName, baseRef, branchProblem, worktreeAdd, worktreeRemove, firstOutsideRepo, withAccount,
 } from "./lib.js";
 import { ENV } from "./config.js"; // vault, branch de homologação, prefixos: tools/herdr/.env
 import { openDocPane } from "./doc.js";
@@ -77,10 +77,11 @@ async function openDoc(file) {
 }
 
 // A new tab in `folder`, inside the space of `repo` (created, named after the repo, if missing).
-// Same as terminals-list. `name` titles the tab (a task worktree gets its ticket number).
+// Same as terminals-list. `name` titles the tab (a task worktree gets its ticket number). An agent opens
+// in the account picked in the sidebar's footer (mod accounts).
 function openIn(repo, folder, argv, name) {
   const space = spaceOf(spaces(), repo);
-  const args = { ...(name ? { name } : {}), ...(argv ? { folder, argv } : { folder }) };
+  const args = { ...(name ? { name } : {}), ...(argv ? { folder, argv: withAccount(argv, shared("accounts.selected"), "") } : { folder }) };
   if (space) run("tab.new", { ...args, space: space.id });
   else run("space.new", { ...args, name: baseName(repo), machine: "" });
   showTerm();

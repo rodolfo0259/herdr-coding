@@ -51,6 +51,7 @@ arquivos versionados: `tests/herdr-portable.test.mjs` garante isso.
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
 | `herdr-core/config.toml` | `~/.config/herdr-core/config.toml` (o `hc`; `notes = false`) |
 | `bin/herdr-mermaid`, `bin/render.mjs` | `~/.local/bin/`, `~/.local/share/herdr-devflow/mermaid/` (+ `npm i @mermaid-js/mermaid-cli`) |
+| `bin/herdr-claude-account` | `~/.local/bin/` (contas do Claude; usado pelo mod `accounts`) |
 | `claude/herdr-plan-open.sh` | `~/.claude/scripts/`, registrado em `~/.claude/settings.json` (`PreToolUse` / `ExitPlanMode`) |
 | `claude/herdr-resume-label.sh` | `~/.claude/hooks/`, chamado pelo `SessionStart` já registrado em `~/.claude/settings.json` |
 
@@ -171,7 +172,8 @@ O `dev` termina num único bloco `status-usage` em `props { providers: ["claude"
 mesmo estilo do footer nativo: máquina, branch, agentes, depois (à direita) o que sobra de cota de
 cada provedor com o ícone dele, e o atalho da paleta:
 
-- `Claude 5h 94% · 7d 19%` — endpoint de uso do Claude Code (`~/.claude/.credentials.json`).
+- `Claude 5h 94% · 7d 19%` — endpoint de uso do Claude Code, na conta escolhida no rodapé
+  (`.credentials.json` da pasta dela).
 - `GO 99% · 89% · 66%` — OpenCode Go. `GET https://opencode.ai/inference/go/v1/usage` (doc
   `console/go#usage`) com a chave `opencode-go` lida read-only de `~/.local/share/opencode/opencode.db`
   (tabela `credential`) — não depende de login no Console. Janelas: `5h` (rolling), `wk`, `mo`;
@@ -181,6 +183,29 @@ cada provedor com o ícone dele, e o atalho da paleta:
   OpenCode Console — por isso o `—` permanente.)
 
 Sem `providers` a barra mostra Claude, GO e Codex.
+
+## Contas do Claude (rodapé da barra lateral)
+
+O mod `accounts` mostra o e-mail da conta em que o **próximo** Claude abre. Clicar abre o seletor: uma
+aba por agent (hoje só o Claude), as contas e "Adicionar conta", que roda o login oficial numa aba.
+Sessão aberta continua na conta em que nasceu, também quando volta de um reboot.
+
+- **Onde vale:** botão Claude, `ctrl-alt-a`, "Open Claude here" e a cota na barra de limites. O menu
+  "+" nativo, `claude` digitado no shell, workers do `hc` e spaces de outra máquina usam a conta principal
+  de lá.
+- **Como guarda:** a principal é o `~/.claude` de sempre. Cada conta a mais é uma pasta 0700 em
+  `~/.local/share/herdr-devflow/accounts/claude/`, usada como `CLAUDE_CONFIG_DIR`, com login próprio.
+  Credencial nunca é copiada.
+- **O que é comum:** skills, plugins, configurações, instruções e histórico são links para `~/.claude`.
+  O que passar a existir em `~/.claude` depois não ganha link sozinho.
+- **O que é de cada conta:** o `.claude.json`. Servidores MCP e pastas confiáveis são copiados uma vez,
+  ao adicionar.
+- **Login vencido:** `/login` numa sessão da conta, ou, se não for a principal, "Adicionar conta" de novo (renova, não duplica).
+- **Remover:** não há botão. Escolha outra conta e depois apague a pasta (os links somem, o que eles
+  apontam fica).
+- **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e um script com o contrato de
+  `bin/herdr-claude-account` (`list` em JSON, `add` interativo).
+- No macOS a cota de uma conta adicional aparece como `—`.
 
 ## Mods de terceiros versionados
 
@@ -209,7 +234,7 @@ não depende disso: `hc wait` + DONE.md (skill `dispatch`).
 **`claude/herdr-resume-label.sh`.** Depois de um reboot ou queda, quem reabre o agent é o próprio
 `herdr-core`: terminal `keep` volta com o comando que o programa reportou por OSC 7577, ou com um
 shell se ninguém reportou (`hc --skill`). O pi reporta sozinho; o claude não, então este hook de
-`SessionStart` reporta `claude --resume <id>` com o pid dele. Sair do claude à mão apaga o
+`SessionStart` reporta `claude --resume <id>` com o pid dele (e a pasta da conta, se não for a principal). Sair do claude à mão apaga o
 registro: só volta o que estava aberto. Conferir: `resume.words` do terminal em
 `~/.local/state/herdr-core/default/terminals.json`.
 

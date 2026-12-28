@@ -12,7 +12,10 @@ tty=$(readlink "/proc/$pid/fd/1") || exit 0
 case $tty in /dev/pts/*) ;; *) exit 0 ;; esac   # claude -p com pipe não é conversa a reabrir
 
 b64() { printf %s "$1" | base64 -w0; }
-body="pid=$pid:time=$(date +%s):argv=$(b64 claude),$(b64 --resume),$(b64 "$session_id")"
+argv="$(b64 claude),$(b64 --resume),$(b64 "$session_id")"
+# O protocolo não leva variável de ambiente: a conta da sessão (mod accounts) vai no argv.
+[ -z "${CLAUDE_CONFIG_DIR:-}" ] || argv="$(b64 env),$(b64 "CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR"),$argv"
+body="pid=$pid:time=$(date +%s):argv=$argv"
 # printf é builtin: o token não aparece na lista de processos
 mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | sha256sum | cut -c1-64)
 printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac" >"$tty"

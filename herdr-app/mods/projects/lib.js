@@ -34,6 +34,15 @@ export function spaceOf(spaces, repo) {
 }
 /* shared:end */
 
+/* shared:begin account-launch */
+/** `argv` na conta escolhida no rodapé (mod accounts, shared("accounts.selected")): o prefixo `launch`
+ *  dela vai na frente. Sem escolha, na conta principal ou em outra máquina, o argv não muda. */
+export function withAccount(argv, selected, machine) {
+  const launch = machine ? null : selected?.[argv?.[0]]?.launch;
+  return Array.isArray(launch) ? [...launch, ...argv] : argv;
+}
+/* shared:end */
+
 /**
  * `git worktree list --porcelain` → [{ path, head, branch, detached, bare, prunable, locked, main }].
  * The first entry is the main checkout.
