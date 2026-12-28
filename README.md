@@ -236,8 +236,9 @@ estava aberto precisa de `/reload`. Para trocar a chave de uma conta, adicione d
 
 - **Credencial salva no próprio agent vence a escolha.** São três: a chave do Go salva por `/connect`, o login do
   Console do OpenCode (se a organização dele tem o Go) e a chave salva por `/login` no Pi. Com o Console conectado,
-  as sessões do OpenCode usam a conta dele, e a barra de limites continua mostrando a da conta escolhida. O
-  seletor avisa ("Vale o login do Console"); para a escolha valer, faça o logout.
+  as sessões do OpenCode usam a conta dele, e a barra de limites continua mostrando a da conta escolhida. Com uma
+  chave salva por `/connect`, a barra mostra a cota dessa chave, mas o Pi segue na conta escolhida. O seletor
+  avisa ("Vale o login do Console"); para a escolha valer, faça o logout.
 - **OpenCode, conversa reaberta usa a conta de agora**, não a de quando foi criada: o histórico é um só.
 - **OpenCode numa conta adicional roda com servidor próprio** (`--standalone`): o serviço em segundo plano é
   um só para todas as sessões e não aceita uma chave por sessão.

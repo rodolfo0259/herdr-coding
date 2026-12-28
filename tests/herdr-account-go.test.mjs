@@ -108,6 +108,11 @@ test("add: o mesmo apelido troca a chave; a mesma chave não entra duas vezes", 
     const again = await m.add("outra", "FAKE-p");
     assert.equal(again.status, 1);
     assert.ok(again.stdout.includes("pessoal"), again.stdout);
+    // Apelido de uma conta com a chave de outra: trocar perderia a chave da primeira e juntaria as duas.
+    const crossed = await m.add("pessoal", "FAKE-nova");
+    assert.equal(crossed.status, 1);
+    assert.ok(crossed.stdout.includes("trabalho"), crossed.stdout);
+    assert.equal(m.key("main"), "FAKE-p");
     assert.equal(m.dirs().length, 2);
   } finally { m.done(); }
 });

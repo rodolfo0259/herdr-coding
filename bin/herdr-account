@@ -331,12 +331,13 @@ class OpenCodeGo:
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with one_at_a_time(self.root):
             found = self.found()
-            for ident, name in found:
-                if name.casefold() == label.casefold():
-                    write_private(self.root / ident / "key", key)
-                    return 0, f"{name} já estava na lista; a chave foi trocada.{note}"
-                if (self.root / ident / "key").read_text(encoding="utf-8") == key:
-                    return 1, f"Essa chave já é a da conta {name}. Nenhuma conta foi adicionada."
+            same = [(ident, name) for ident, name in found if name.casefold() == label.casefold()]
+            for ident, name in found:  # antes da troca: senão duas contas ficariam com a mesma chave
+                if (ident, name) not in same and (self.root / ident / "key").read_text(encoding="utf-8") == key:
+                    return 1, f"Essa chave já é a da conta {name}. Nada mudou."
+            for ident, name in same:
+                write_private(self.root / ident / "key", key)
+                return 0, f"{name} já estava na lista; a chave foi trocada.{note}"
             if any(ident == "main" for ident, _ in found):
                 self.save(new_folder(self.root), label, key)
                 return 0, f"{label} adicionada. Escolha a conta no rodapé do Herdr.{note}"
