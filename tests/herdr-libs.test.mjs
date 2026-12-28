@@ -14,7 +14,7 @@ const mods = resolve(dirname(fileURLToPath(import.meta.url)), "../herdr-app/mods
 const projects = await import(join(mods, "projects/lib.js"));
 const terminals = await import(join(mods, "terminals-list/lib.js"));
 
-const LIBS = ["projects/lib.js", "terminals-list/lib.js"];
+const LIBS = ["projects/lib.js", "terminals-list/lib.js", "new-menu-dev/lib.js"];
 const VAULT = "/home/u/vault"; // vault de teste: no repo o padrão é vazio (sem vault)
 
 /** O texto exato entre `shared:begin <nome>` e `shared:end`, por arquivo. */

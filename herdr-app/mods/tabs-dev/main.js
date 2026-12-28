@@ -1,5 +1,6 @@
 // tabs-dev: herdr-devflow's tab bar, a copy of the local tabs-diff clone (itself of Herdr's tabs):
-// no per-space side panel memory, and a Docs button (projects.doc-ink: the last doc, in ink).
+// no per-space side panel memory, a Docs button (projects.doc-ink: the last doc, in ink), and "+" opens
+// new-menu-dev (the agent starts in the picked account).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
@@ -125,7 +126,7 @@ export default class Tabs extends View {
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
         .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
         .children(shown.map(item)))
-      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu-dev", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(Boolean(find(root, "projects")), el => el.child(actionButton("plan", "Docs", "mods/workspace-chrome/file-text.svg", () => run("projects.doc-ink"))))
       .when(enabled.includes("changes"), el => el.child(actionButton("changes", "Changes", "mods/changes/changes.svg", () => run("mod.open", { name: "gitview-sidebar" }))))

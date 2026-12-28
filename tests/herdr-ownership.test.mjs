@@ -44,14 +44,16 @@ test("mod de terceiro não é cobrado como nosso (o inverso também)", () => {
   }
 });
 
-test("todo mod é alcançável: tecla, layout, ou aberto à mão declarado no lock", () => {
+test("todo mod é alcançável: tecla, layout, outro mod, ou aberto à mão declarado no lock", () => {
   const keys = readFileSync(join(herdr, "herdr-app/keys.json"), "utf8");
   const layouts = readdirSync(join(herdr, "herdr-app/layouts"))
     .filter((f) => f.endsWith(".json"))
     .map((f) => readFileSync(join(herdr, "herdr-app/layouts", f), "utf8"))
     .join("\n");
+  const opened = (name) => declared.some((other) => other !== name
+    && readFileSync(join(modsDir, other, "main.js"), "utf8").includes(`openOverlay({ mod: "${name}"`));
   for (const name of declared) {
-    const referenced = keys.includes(name) || layouts.includes(`"${name}"`) || layouts.includes(`${name}`);
+    const referenced = opened(name) || keys.includes(name) || layouts.includes(`"${name}"`) || layouts.includes(`${name}`);
     const manual = lock.mods[name].openedBy;
     assert.ok(referenced || manual, `${name}: nem em layout/tecla, nem marked openedBy — órfão`);
     if (!referenced) assert.ok(["cli", "palette"].includes(manual), `${name}: openedBy desconhecido ${manual}`);

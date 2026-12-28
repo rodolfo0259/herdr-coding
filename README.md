@@ -51,7 +51,7 @@ arquivos versionados: `tests/herdr-portable.test.mjs` garante isso.
 | `herdr/config.toml` | `~/.config/herdr/config.toml` |
 | `herdr-core/config.toml` | `~/.config/herdr-core/config.toml` (o `hc`; `notes = false`) |
 | `bin/herdr-mermaid`, `bin/render.mjs` | `~/.local/bin/`, `~/.local/share/herdr-devflow/mermaid/` (+ `npm i @mermaid-js/mermaid-cli`) |
-| `bin/herdr-claude-account` | `~/.local/bin/` (contas do Claude; usado pelo mod `accounts`) |
+| `bin/herdr-account` | `~/.local/bin/` (contas dos agents; usado pelo mod `accounts`) |
 | `claude/herdr-plan-open.sh` | `~/.claude/scripts/`, registrado em `~/.claude/settings.json` (`PreToolUse` / `ExitPlanMode`) |
 | `claude/herdr-resume-label.sh` | `~/.claude/hooks/`, chamado pelo `SessionStart` já registrado em `~/.claude/settings.json` |
 
@@ -175,50 +175,83 @@ cada provedor com o ícone dele, e o atalho da paleta:
 - `Claude 5h 94% · 7d 19%` — endpoint de uso do Claude Code, na conta escolhida no rodapé
   (`.credentials.json` da pasta dela).
 - `GO 99% · 89% · 66%` — OpenCode Go. `GET https://opencode.ai/inference/go/v1/usage` (doc
-  `console/go#usage`) com a chave `opencode-go` lida read-only de `~/.local/share/opencode/opencode.db`
-  (tabela `credential`) — não depende de login no Console. Janelas: `5h` (rolling), `wk`, `mo`;
+  `console/go#usage`) com a chave da conta escolhida; se houver uma salva no OpenCode
+  (`~/.local/share/opencode/opencode.db`), é a dela, como no próprio OpenCode. Não depende de login no
+  Console. Janelas: `5h` (rolling), `wk`, `mo`;
   `percent` da API é a fatia **usada**, a barra mostra a que resta. Erro vira `—` com o motivo no
-  tooltip (ex.: sem chave no db); clique para tentar de novo.
+  tooltip (ex.: sem conta); clique para tentar de novo.
   (Antes usava `opencode api GET /api/experimental/usage/limits`, que responde `null` sem sessão no
   OpenCode Console — por isso o `—` permanente.)
 
 Sem `providers` a barra mostra Claude, GO e Codex.
 
-## Contas do Claude (rodapé da barra lateral)
+## Contas dos agents (rodapé da barra lateral)
 
-O mod `accounts` mostra o e-mail da conta em que o **próximo** Claude abre. Clicar abre o seletor: uma
-aba por agent (hoje só o Claude), as contas e "Adicionar conta", que roda o login oficial numa aba.
-Sessão aberta continua na conta em que nasceu, também quando volta de um reboot.
+O mod `accounts` escolhe a conta em que os **próximos** agents abrem. O rodapé mostra a do Claude; clicar
+abre o seletor: uma aba por agent (Claude, Codex, OpenCode Go), as contas e "Adicionar conta". Sessão
+aberta continua na conta em que nasceu. O Pi não tem aba: o provider dele é o OpenCode Go, então usa a
+conta escolhida lá.
 
-- **Onde vale:** botão Claude, `ctrl-alt-a`, "Open Claude here" e a cota na barra de limites. O menu
-  "+" nativo, `claude` digitado no shell, workers do `hc` e spaces de outra máquina usam a conta principal
-  de lá.
-- **Como guarda:** a principal é o `~/.claude` de sempre. Cada conta a mais é uma pasta 0700 em
-  `~/.local/share/herdr-devflow/accounts/claude/`, usada como `CLAUDE_CONFIG_DIR`, com login próprio.
-  O login nunca é copiado de uma conta para outra. O Herdr guarda e-mail e nome das contas em
-  `~/.config/herdr-app/shared.json`, que o `export` não traz para cá.
-- **O que é comum:** skills, plugins, configurações, instruções e histórico são links para `~/.claude`.
-  O que passar a existir em `~/.claude` depois não ganha link sozinho.
-- **O que é de cada conta:** o `.claude.json`. Servidores MCP (com os tokens que estiverem na
-  configuração deles) e pastas confiáveis são copiados uma vez, ao adicionar.
-- **Login vencido:** `/login` numa sessão da conta. No Linux, "Adicionar conta" de novo também renova o
-  de uma conta adicional, sem duplicar.
-- **Conta que saiu da lista** (`/logout` ou pasta apagada): se era a escolhida, o Herdr avisa e volta para
-  a principal; depois de um novo `/login`, escolha de novo.
+- **Onde vale:** botões Claude e Pi, `ctrl-alt-a`, "Open Claude here", o menu "+" (`new-menu-dev`) e a cota
+  na barra de limites. Comando digitado no shell, workers do `hc` e spaces de outra máquina usam a
+  conta principal de lá.
+- **Como guarda:** a principal do Claude e do Codex é a pasta de sempre (`~/.claude`, `~/.codex`). As outras
+  ficam em `~/.local/share/herdr-devflow/accounts/<agent>/<id>/` (0700). Login nunca é copiado de uma conta
+  para outra. O Herdr guarda e-mail, nome e apelido das contas em `~/.config/herdr-app/shared.json`, que o
+  `export` não traz para cá.
+- **Conta que saiu da lista** (logout ou pasta apagada): se era a escolhida, o Herdr avisa e volta para a
+  principal; depois de um novo login, escolha de novo.
 - **Remover:** não há botão. Escolha outra conta e depois apague a pasta (os links somem, o que eles
   apontam fica).
-- **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e um script com o contrato de
-  `bin/herdr-claude-account` (`list` em JSON, `add` interativo) dão a aba no seletor. O rodapé
-  mostra só a conta do Claude, e só nele a cota e a retomada após reboot seguem a conta.
-- No macOS a cota de uma conta adicional aparece como `—`.
+- **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e uma classe em `bin/herdr-account` (`list` em
+  JSON, `add` interativo).
+
+### Claude e Codex
+
+"Adicionar conta" roda o login oficial numa aba. A conta é uma pasta usada como `CLAUDE_CONFIG_DIR` ou
+`CODEX_HOME`, com login próprio; configuração, skills, instruções e conversas são links para a principal. O
+que passar a existir na principal depois não ganha link sozinho.
+
+- **Só do Claude:** o `.claude.json` é de cada conta. Servidores MCP (com os tokens que estiverem na
+  configuração deles) e pastas confiáveis são copiados uma vez, ao adicionar.
+- **Login vencido:** `/login` numa sessão da conta. "Adicionar conta" de novo também renova o de uma conta
+  adicional, sem duplicar (no Claude, só no Linux).
+
+### OpenCode Go (OpenCode e Pi)
+
+A conta é uma chave de API com um apelido, que aparece no lugar do e-mail. Fica num arquivo 0600
+(`accounts/opencode-go/<id>/key`) e a sessão recebe o caminho dele, nunca a chave. A primeira que você
+adiciona é a principal (`main`). Para a principal valer, aponte os dois agents para o arquivo, uma vez:
+
+- `~/.config/opencode/opencode.json`:
+  `"providers": { "opencode-go": { "settings": { "apiKey": "{file:~/.local/share/herdr-devflow/accounts/opencode-go/main/key}" } } }`
+- `~/.pi/agent/models.json`:
+  `{ "providers": { "opencode-go": { "apiKey": "!cat \"$HOME/.local/share/herdr-devflow/accounts/opencode-go/main/key\"" } } }`
+
+Depois tire a credencial que cada um guardava: `opencode auth logout opencode-go`, `opencode auth logout opencode`
+(o Console, se estiver conectado) e, no Pi, `/logout`. Um Pi que já
+estava aberto precisa de `/reload`. Para trocar a chave de uma conta, adicione de novo com o mesmo apelido.
+
+### Problemas conhecidos
+
+- **Credencial salva no próprio agent vence a escolha.** São três: a chave do Go salva por `/connect`, o login do
+  Console do OpenCode (se a organização dele tem o Go) e a chave salva por `/login` no Pi. Com o Console conectado,
+  as sessões do OpenCode usam a conta dele, e a barra de limites continua mostrando a da conta escolhida. O
+  seletor avisa ("Vale o login do Console"); para a escolha valer, faça o logout.
+- **OpenCode, conversa reaberta usa a conta de agora**, não a de quando foi criada: o histórico é um só.
+- **OpenCode numa conta adicional roda com servidor próprio** (`--standalone`): o serviço em segundo plano é
+  um só para todas as sessões e não aceita uma chave por sessão.
+- **Depois de um reboot**, Claude e Pi voltam na conta em que estavam. Codex e OpenCode não voltam sozinhos (já
+  era assim): abra de novo e retome a conversa.
+- **macOS:** a cota de uma conta adicional do Claude aparece como `—`.
 
 ## Mods de terceiros versionados
 
 - `github-diff`: fork do `snappy-diff` de Duarte Cardoso (MIT) via
   `github.com/dias-oblivion/herdr-github-diff` (MIT), com patches locais. Licença original em
   `herdr-app/mods/github-diff/LICENSE.upstream`.
-- `status-usage` é clone de nativo feito na versão 0.1.11 (`cloned_from`); `tabs-dev` de
-  `tabs-diff` 0.6.0 (mod que não temos). Clone não é atualizado
+- `status-usage` é clone de nativo feito na versão 0.1.11 (`cloned_from`); `new-menu-dev`, do `new-menu`
+  0.1.21 (muda só a conta em que o agent abre); `tabs-dev` de `tabs-diff` 0.6.0 (mod que não temos). Clone não é atualizado
   pelo Herdr: são forks congelados. Para pegar correção de bug de um nativo, re-clone e refaça as
   edições. A licença dos mods nativos do Herdr não é publicada — os clones ficam aqui como cópia
   da minha instalação; se for problema para você, remova e use o nativo.

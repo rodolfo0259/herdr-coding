@@ -12,12 +12,12 @@ const PROVIDERS = {
   codex: { name: "Codex", icon: "icons/codex.svg", tint: false },
 };
 
-// Folder of the Claude account picked in the sidebar's footer (mod accounts); "" is the main one.
-const claudeHome = () => shared("accounts.selected")?.claude?.home || "";
+// Folder of the account picked in the sidebar's footer (mod accounts) for that agent; "" is the main one.
+const accountHome = (agent) => shared("accounts.selected")?.[agent]?.home || "";
 
 // Normalized usage: { windows: [{ label, used, resetsAt (ms) }] } or { error }.
 async function claudeUsage() {
-  const account = claudeHome();
+  const account = accountHome("claude");
   let raw = null;
   // macOS keeps Claude Code's OAuth credentials in the keychain; Linux in a file. The keychain entry
   // of an added account has no documented name: there it reads as not logged in.
@@ -35,13 +35,14 @@ async function claudeUsage() {
   return { windows: [win("5h", d.five_hour), win("wk", d.seven_day)].filter(Boolean) };
 }
 
-// OpenCode Go meters are available directly from the inference API with the Go key stored in
-// opencode's db (no Console sign-in needed, unlike `opencode api GET /api/experimental/usage/limits`,
-// which returns null without one).
+// OpenCode Go meters are available directly from the inference API with the Go key (no Console sign-in
+// needed, unlike `opencode api GET /api/experimental/usage/limits`, which returns null without one).
+// A key saved in opencode's db wins over the picked account there, so it does here too.
 async function opencodeUsage() {
-  const r = await exec("python3", ["-c", `import sqlite3,json;print(json.loads(list(sqlite3.connect('file:${home()}/.local/share/opencode/opencode.db?mode=ro',uri=True).execute("select value from credential where integration_id='opencode-go'"))[0][0])['key'])`]).catch(() => null);
-  const key = r && r.code === 0 ? r.stdout.trim() : "";
-  if (!key) return { error: "sem chave OpenCode Go no opencode.db" };
+  const account = accountHome("opencode") || `${home()}/.local/share/herdr-devflow/accounts/opencode-go/main`;
+  const r = await exec("python3", ["-c", `import sqlite3,json;print(json.loads(list(sqlite3.connect('file:${home()}/.local/share/opencode/opencode.db?mode=ro',uri=True).execute("select value from credential where integration_id='opencode-go' and active=1"))[0][0])['key'])`]).catch(() => null);
+  const key = (r && r.code === 0 ? r.stdout : await readTextFile(`${account}/key`) ?? "").trim();
+  if (!key) return { error: "sem conta do OpenCode Go" };
   const res = await fetch("https://opencode.ai/inference/go/v1/usage", {
     headers: { Authorization: `Bearer ${key}`, "User-Agent": "herdr-status-usage/1.0" },
   });
@@ -53,7 +54,7 @@ async function opencodeUsage() {
 }
 
 async function codexUsage() {
-  const raw = await readTextFile(`${home()}/.codex/auth.json`);
+  const raw = await readTextFile(`${accountHome("codex") || `${home()}/.codex`}/auth.json`);
   const tokens = raw && JSON.parse(raw)?.tokens;
   if (!tokens?.access_token) return { error: "not logged in" };
   const res = await fetch("https://chatgpt.com/backend-api/wham/usage", {
@@ -76,6 +77,7 @@ function untilText(ms) {
 export default class WorkspaceStatus extends View {
   init(_props, cx) {
     this.usage = {};
+    this.accounts = {}; // provider → account folder its quota was asked for
     // A layout can pick which quotas the bar shows: props { providers: ["claude", "opencode"] }.
     const picked = props()?.providers;
     this.providers = Array.isArray(picked) ? picked.filter((k) => PROVIDERS[k]) : Object.keys(PROVIDERS);
@@ -84,13 +86,15 @@ export default class WorkspaceStatus extends View {
   }
 
   refresh(cx, wanted = this.providers) {
-    const account = this.account = claudeHome();
-    const load = (key, fn) => cx.spawn(async (cx) => {
-      const usage = await fn().catch((e) => ({ error: String(e?.message ?? e) }));
-      if (key === "claude" && account !== this.account) return; // the account changed meanwhile
-      this.usage[key] = usage;
-      cx.notify();
-    });
+    const load = (key, fn) => {
+      const account = this.accounts[key] = accountHome(key);
+      cx.spawn(async (cx) => {
+        const usage = await fn().catch((e) => ({ error: String(e?.message ?? e) }));
+        if (account !== this.accounts[key]) return; // the account changed meanwhile
+        this.usage[key] = usage;
+        cx.notify();
+      });
+    };
     const fns = { claude: claudeUsage, opencode: opencodeUsage, codex: codexUsage };
     for (const key of wanted) load(key, fns[key]);
   }
@@ -137,9 +141,10 @@ export default class WorkspaceStatus extends View {
   }
 
   render(cx) {
-    if (claudeHome() !== this.account) { // another account picked: its quota, not the last one's
-      this.usage = { ...this.usage, claude: undefined };
-      this.refresh(cx, this.providers.filter((key) => key === "claude"));
+    const changed = this.providers.filter((key) => accountHome(key) !== this.accounts[key]);
+    if (changed.length) { // another account picked: its quota, not the last one's
+      this.usage = { ...this.usage, ...Object.fromEntries(changed.map((key) => [key, undefined])) };
+      this.refresh(cx, changed);
     }
     const t = theme();
     const space = spaces().find(s => s.active);
