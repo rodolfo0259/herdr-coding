@@ -6,6 +6,14 @@ Config pronta do [Herdr](https://herdr.dev) para trabalhar com agents de código
 os mods que ele usa, as teclas e um instalador. Clone, rode `./install.sh` e a máquina fica igual
 à de quem já usa. MIT.
 
+## Demo
+
+[![Demo do herdr-coding: Claude Code e Pi na mesma janela, cada um na sua conta, com diff, spec e atalhos](assets/demo-v1.png)](assets/demo-v1.mp4)
+
+[▶ Assistir a demo](assets/demo-v1.mp4) (48 s, com som): abrir Claude Code e Pi no space escolhido, trocar
+de conta, ver o diff da worktree e a spec no ink, e andar entre panes, abas, agents e spaces pelo
+teclado.
+
 ## Instalar
 
 ```sh

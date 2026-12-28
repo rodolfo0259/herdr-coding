@@ -8,8 +8,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const herdr = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// Estado da máquina que o próprio app/instalador escreve: não é código do repo.
-const SKIP = new Set(["node_modules", ".git", ".env", "runtime.json", "gpui-kit.d.ts", "jsconfig.json", "herdr.d.ts"]);
+// Estado da máquina que o próprio app/instalador escreve, e o projeto do vídeo (gitignored):
+// não é código do repo. `assets` é mídia binária (vídeo e capa): byte aleatório casa com padrão de texto.
+const SKIP = new Set(["node_modules", ".git", ".env", "herdr-video", "assets", "runtime.json", "gpui-kit.d.ts", "jsconfig.json", "herdr.d.ts"]);
 // Os próprios testes carregam fixtures com valores falsos de máquina (ex.: /home/u).
 const SKIP_FILES = new Set(["tests/herdr-portable.test.mjs", "tests/herdr-env.test.mjs", "tests/herdr-install-check.test.mjs", "tests/herdr-libs.test.mjs"]);
 const MARKERS = [

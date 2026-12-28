@@ -4,3 +4,5 @@ jsconfig.json
 herdr.d.ts
 node_modules/
 .env
+# projeto Remotion do vídeo de demonstração: só o mp4 final e a capa (assets/) são versionados
+herdr-video/
