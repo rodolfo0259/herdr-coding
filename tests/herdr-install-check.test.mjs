@@ -29,6 +29,7 @@ function machine() {
   cpSync(join(herdr, "herdr-core/config.toml"), join(hcore, "config.toml"));
   cpSync(join(herdr, "ink/config.toml"), join(xdg, "ink/config.toml"));
   for (const f of ["herdr-chat-env", "herdr-account"]) cpSync(join(herdr, "bin", f), join(bin, f));
+  cpSync(join(herdr, "claude/herdr-plan-open.sh"), join(claude, "scripts/herdr-plan-open.sh"));
   cpSync(join(herdr, "claude/herdr-resume-label.sh"), join(claude, "hooks/herdr-resume-label.sh"));
   // HERDR_ENV_FILE aponta para um .env que não existe: a máquina de teste usa os padrões neutros,
   // que são o que o repo versiona. O .env real desta máquina não entra no teste.

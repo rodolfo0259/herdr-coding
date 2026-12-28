@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tools/herdr/install.sh — Herdr app config (mods, layouts, keys) + herdr-devflow extras.
+# install.sh — Herdr app config (mods, layouts, keys) + herdr-devflow extras.
 #
 #   install.sh           repo → machine (default). Idempotent; backs up keys/settings it replaces.
 #   install.sh export    machine → repo: snapshot the live config after changing it in Herdr.
@@ -7,9 +7,9 @@
 #
 # Mods are COPIED, never symlinked: Herdr does not reload a linked mod.
 # Only user mods/layouts are tracked; Herdr's built-ins (listed in installed.json) are skipped.
-# HERDR_APP_HOME / HERDR_HOME / CLAUDE_HOME / HERDR_NODE override the target homes and node.
+# HERDR_APP_HOME / HERDR_HOME / CLAUDE_HOME / HERDR_BIN override the target homes.
 # Valores da máquina (vault, workspace, prefixo de ticket, branch de homologação) vêm do
-# tools/herdr/.env (modelo: .env.example); HERDR_ENV_FILE troca o arquivo. Sem .env = padrões.
+# .env deste repo (modelo: .env.example); HERDR_ENV_FILE troca o arquivo. Sem .env = padrões.
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -19,27 +19,20 @@ core=${HERDR_HOME:-$HOME/.config/herdr}
 hcore=${HERDR_CORE_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core}   # config do `hc` (herdr-core)
 claude=${CLAUDE_HOME:-$HOME/.claude}
 ink_cfg=${XDG_CONFIG_HOME:-$HOME/.config}/ink/config.toml   # leitor de markdown do painel Docs
-share=$HOME/.local/share/herdr-devflow/mermaid
 bin=${HERDR_BIN:-$HOME/.local/bin}
 subagent=${HERDR_CHAT_SUBAGENT:-$HOME/.local/share/herdr-chat/current/bin/herdr-chat-subagent}  # alvo dos templates de chat
-# Files Herdr writes into each mod folder itself.
-herdr_owned=(--exclude jsconfig.json --exclude gpui-kit.d.ts --exclude herdr.d.ts --exclude node_modules)
-# Written by a mod's own installer with absolute paths and build ids: machine state, never tracked,
-# and never copied over the copy a machine already has. config.js is the .env of this machine
-# (rendered by lib/herdr_env.py); the repo keeps the neutral default in its place.
-generated=(--exclude runtime.json --exclude config.js)
-# The same exclusions as herdr_owned + generated, in `diff -x` spelling, for `check`.
-diff_skip=(-x jsconfig.json -x gpui-kit.d.ts -x herdr.d.ts -x node_modules -x runtime.json -x config.js)
+# Never tracked and never copied over a machine's copy (rsync and diff take the same spelling):
+# what Herdr writes into each mod folder itself (jsconfig, the .d.ts, node_modules) and what a
+# mod's own installer writes with absolute paths and build ids (runtime.json). config.js is the
+# .env of this machine, rendered by lib/herdr_env.py; the repo keeps the neutral default.
+skip=(--exclude=jsconfig.json --exclude=gpui-kit.d.ts --exclude=herdr.d.ts --exclude=node_modules
+  --exclude=runtime.json --exclude=config.js)
 
 die() { echo "herdr: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 not on PATH"; }
 is_builtin() { jq -e --arg k "$1" 'has($k)' "$app/installed.json" >/dev/null 2>&1; }
 # config.js de um mod: o .env desta máquina, validado (rc 2 com a linha errada). Sai no stdout.
 render_config() { python3 -I "$repo/lib/herdr_env.py" "$envfile"; }
-
-# Node: maior versão estável do nvm, else PATH, else nada. Uma implementação só
-# (tools/herdr/lib/node.sh), também usada por bin/herdr-mermaid.
-. "$repo/lib/node.sh"
 
 export_live() {
   [[ -f "$app/installed.json" ]] || die "no $app/installed.json; is Herdr app installed?"
@@ -49,10 +42,10 @@ export_live() {
     if [[ -f "$c" ]]; then cp "$c" "$saved/$(basename "$(dirname "$c")").js"; fi
   done
   rm -rf "$repo/herdr-app/mods" "$repo/herdr-app/layouts"
-  mkdir -p "$repo/herdr-app/mods" "$repo/herdr-app/layouts" "$repo/herdr-app/themes" "$repo/herdr" "$repo/herdr-core" "$repo/bin" "$repo/claude" "$repo/systemd"
+  mkdir -p "$repo/herdr-app/mods" "$repo/herdr-app/layouts"
   for d in "$app"/mods/*/; do
     m=$(basename "$d")
-    is_builtin "$m" || rsync -a "${herdr_owned[@]}" "${generated[@]}" "$d" "$repo/herdr-app/mods/$m/"
+    is_builtin "$m" || rsync -a "${skip[@]}" "$d" "$repo/herdr-app/mods/$m/"
   done
   for c in "$saved"/*.js; do
     if [[ -f "$c" ]]; then
@@ -69,10 +62,8 @@ export_live() {
   rsync -a --delete "$app/themes/" "$repo/herdr-app/themes/"
   cp "$app/keys.json" "$app/settings.json" "$repo/herdr-app/"
   cp "$core/config.toml" "$repo/herdr/"
-  [[ -f "$hcore/config.toml" ]] && { mkdir -p "$repo/herdr-core"; cp "$hcore/config.toml" "$repo/herdr-core/"; }
-  mkdir -p "$repo/ink"
+  [[ -f "$hcore/config.toml" ]] && cp "$hcore/config.toml" "$repo/herdr-core/"
   [[ -f "$ink_cfg" ]] && cp "$ink_cfg" "$repo/ink/"
-  cp "$bin/herdr-mermaid" "$share/render.mjs" "$repo/bin/"
   [[ -f "$bin/herdr-chat-env" ]] && cp "$bin/herdr-chat-env" "$repo/bin/"
   [[ -f "$bin/herdr-account" ]] && cp "$bin/herdr-account" "$repo/bin/"
   [[ -f "$claude/hooks/herdr-resume-label.sh" ]] && cp "$claude/hooks/herdr-resume-label.sh" "$repo/claude/"
@@ -95,7 +86,7 @@ install_mods() {
     m=$(basename "$d"); dest=$app/mods/$m
     [[ -L "$dest" ]] && die "$dest is a symlink; remove it (Herdr never reloads a linked mod)"
     mkdir -p "$dest"
-    rsync -a --delete "${herdr_owned[@]}" "${generated[@]}" "$d" "$dest/"
+    rsync -a --delete "${skip[@]}" "$d" "$dest/"
     if [[ -f "$d/config.js" ]]; then cfg=$(render_config); printf '%s\n' "$cfg" > "$dest/config.js"; fi
     herdr-app check "$dest" >/dev/null 2>&1 || { herdr-app check "$dest"; die "mod $m fails to load"; }
     echo "  mod $m"
@@ -110,59 +101,44 @@ install_mods() {
   put "$repo/ink/config.toml" "$ink_cfg"
 }
 
-# Mermaid renderer: mermaid-cli + a system browser (browser list: bin/herdr-mermaid). No mod uses it since plan-viewer left.
-install_mermaid() {
-  local node npm
-  node=$(find_node)
-  [[ -n "$node" ]] || { echo "  node not found; skipping mermaid"; return 0; }
-  npm="$(dirname "$node")/npm"; [[ -x "$npm" ]] || npm=$(command -v npm)
-  mkdir -p "$share" "$bin"
-  if [[ ! -d "$share/node_modules/@mermaid-js/mermaid-cli" ]]; then
-    (cd "$share" && { [[ -f package.json ]] || "$npm" init -y >/dev/null; } \
-      && PUPPETEER_SKIP_DOWNLOAD=1 PATH="$(dirname "$node"):$PATH" "$npm" i --no-audit --no-fund @mermaid-js/mermaid-cli >/dev/null)
-  fi
-  cp "$repo/bin/render.mjs" "$share/render.mjs"
-  cp "$repo/lib/node.sh" "$share/node.sh"
-  install -m 755 "$repo/bin/herdr-mermaid" "$bin/herdr-mermaid"
-  echo "  mermaid renderer (node $node)"
-  "$bin/herdr-mermaid" --which >/dev/null 2>&1 \
-    || echo "  no firefox/chrome found: set HERDR_MERMAID_CHROME or diagrams will not render"
-}
-
-# ExitPlanMode hook: opens Claude's plan beside its terminal. Registers once in settings.json.
-install_hook() {
-  local cmd=$claude/scripts/herdr-plan-open.sh
-  [[ -f "$claude/settings.json" ]] || { echo "  no $claude/settings.json; skipping plan hook"; return 0; }
-  install -D -m 755 "$repo/claude/herdr-plan-open.sh" "$cmd"
-  python3 -I - "$claude/settings.json" "$cmd" <<'PY'
+# Hooks do Claude: o de ExitPlanMode abre o plano ao lado do terminal; o de SessionStart diz ao
+# herdr-core qual conversa reabrir depois de um reboot (o core reabre, o hook só informa a sessão).
+# Os dois scripts são copiados sempre e registrados uma vez em settings.json, com um backup só.
+install_claude_hooks() {
+  local plan=$claude/scripts/herdr-plan-open.sh resume=$claude/hooks/herdr-resume-label.sh
+  install -D -m 755 "$repo/claude/herdr-plan-open.sh" "$plan"
+  install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$resume"
+  [[ -f "$claude/settings.json" ]] || { echo "  no $claude/settings.json; claude hooks copied, not registered"; return 0; }
+  python3 -I - "$claude/settings.json" "PreToolUse:ExitPlanMode:$plan" "SessionStart::$resume" <<'PY'
 import json, os, shutil, sys, time
-path, command = sys.argv[1], sys.argv[2]
-real = os.path.realpath(path)
+real = os.path.realpath(sys.argv[1])
 settings = json.load(open(real))
-entries = settings.setdefault("hooks", {}).setdefault("PreToolUse", [])
-if any(h.get("command") == command for e in entries for h in e.get("hooks", [])):
-    print("  plan hook already registered"); sys.exit(0)
+added = []
+for spec in sys.argv[2:]:
+    event, matcher, command = spec.split(":", 2)
+    entries = settings.setdefault("hooks", {}).setdefault(event, [])
+    name = os.path.basename(command)
+    # Outra grafia do mesmo script ("$HOME/...", `bash ...`) conta como registrado.
+    if any(name in h.get("command", "") for e in entries for h in e.get("hooks", [])):
+        continue
+    hook = {"hooks": [{"type": "command", "command": command, "timeout": 10}]}
+    entries.append({"matcher": matcher, **hook} if matcher else hook)
+    added.append(name)
+if not added:
+    print("  claude hooks already registered"); sys.exit(0)
 shutil.copy2(real, f"{real}.bak-herdr-{int(time.time())}")
-entries.append({"matcher": "ExitPlanMode", "hooks": [{"type": "command", "command": command, "timeout": 10}]})
 tmp = real + ".herdr.tmp"
 with open(tmp, "w") as f:
     f.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
 shutil.copymode(real, tmp)
 os.replace(tmp, real)
-print("  plan hook registered (settings.json backed up)")
+print(f"  claude hooks registered: {', '.join(added)} (settings.json backed up)")
 PY
-}
-
-# Restore do claude depois de o core voltar: o core reabre, o hook só diz a ele qual sessão.
-install_resume() {
-  install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh"
-  echo "  claude resume hook"
 }
 
 # Lista e adiciona contas dos agents; o mod accounts chama pelo caminho ~/.local/bin.
 install_accounts() {
   install -D -m 755 "$repo/bin/herdr-account" "$bin/herdr-account"
-  rm -f "$bin/herdr-claude-account" # o nome de quando só havia contas do Claude
   echo "  agent accounts"
 }
 
@@ -207,7 +183,7 @@ check_drift() {
   local n=0 d f c cfg
   differs() { echo "  differs: $1"; n=$((n + 1)); }
   for d in "$repo"/herdr-app/mods/*/; do
-    diff -rq "${diff_skip[@]}" "$d" "$app/mods/$(basename "$d")" >/dev/null 2>&1 || differs "mod $(basename "$d")"
+    diff -rq "${skip[@]}" "$d" "$app/mods/$(basename "$d")" >/dev/null 2>&1 || differs "mod $(basename "$d")"
   done
   cfg=$(render_config)
   for c in "$repo"/herdr-app/mods/*/config.js; do
@@ -232,6 +208,7 @@ check_drift() {
       render_chat_template "$p" | cmp -s - "$hcore/templates/$p-chat.md" || differs "template $p-chat"
     done
   fi
+  cmp -s "$repo/claude/herdr-plan-open.sh" "$claude/scripts/herdr-plan-open.sh" || differs claude/herdr-plan-open.sh
   cmp -s "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh" || differs claude/herdr-resume-label.sh
   cmp -s "$repo/ink/config.toml" "$ink_cfg" || differs ink/config.toml
   if ((n)); then echo "herdr: $n item(s) differ from the repo; run: $repo/install.sh"; return 1; fi
@@ -248,9 +225,11 @@ case "${1:-install}" in
     for c in herdr-app rsync jq python3; do need "$c"; done
     [[ -d "$app" ]] || die "no $app; open the Herdr app once, then run again"
     render_config >/dev/null   # .env inválido para antes de copiar qualquer coisa
-  install_accounts; install_mods; install_mermaid; install_hook; install_resume; install_chat_templates
+    install_accounts; install_mods; install_claude_hooks; install_chat_templates
     echo "done. Switch with: herdr-app do layout.switch --name dev"
-    [[ -d "$app/mods/gitview" ]] || echo "falta herdr-gitview/herdr-nvim do hub: o layout dev e as teclas usam os dois — README 'Gotchas' traz o install"
-    [[ -d "$app/mods/herdr-nvim" ]] || echo "  github.com/ChmaraX/herdr-gitview | github.com/ChmaraX/herdr-nvim (MIT)" ;;
+    [[ -d "$app/mods/gitview" && -d "$app/mods/herdr-nvim" ]] \
+      || echo "falta herdr-gitview ou herdr-nvim: o layout dev e as teclas usam os dois (README, 'Mods do hub')"
+    chat_env=${HERDR_CHAT_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-devflow/chat-env.sh}
+    [[ -f "$chat_env" ]] || echo "sem $chat_env: workers do hc run sobem sem as suas variáveis (docs/reference.md, 'herdr-core')" ;;
   *) die "usage: $0 [install|export|check|render-template <provider>]" ;;
 esac

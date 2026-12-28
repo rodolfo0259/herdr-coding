@@ -64,9 +64,8 @@ test("hc: notes desligadas — o hc não digita nota de child no terminal de que
   assert.equal(active.notes, "false", "notes = false ausente do config do herdr-core");
 });
 
-test("install.sh leva o config do herdr-core e o resume à máquina; o export traz de volta", () => {
+test("install.sh leva o config do herdr-core à máquina; o export traz de volta", () => {
   assert.match(install, /hcore=.*\/herdr-core/, "hcore não aponta para ~/.config/herdr-core");
   assert.match(install, /put "\$repo\/herdr-core\/config\.toml" "\$hcore\/config\.toml"/, "install não aplica herdr-core/config.toml");
   assert.ok(install.includes('cp "$hcore/config.toml" "$repo/herdr-core/'), "export não traz o config do herdr-core");
-  assert.ok(install.includes('install -D -m 755 "$repo/claude/herdr-resume-label.sh" "$claude/hooks/herdr-resume-label.sh"'), "install não aplica o hook de resume do claude");
 });

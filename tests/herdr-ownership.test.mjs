@@ -1,7 +1,7 @@
 // mods.lock.json declara a origem de cada mod. É o que separa dívida nossa de código de
 // terceiro, e sem marcação qualquer auditoria (ou lint, ou a regra de
 // 800 linhas) cobra de nós o que vem do upstream.
-// O README contava isso em prosa; aqui a lista é conferida contra o disco.
+// A lista é conferida contra o disco.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -44,7 +44,7 @@ test("mod de terceiro não é cobrado como nosso (o inverso também)", () => {
   }
 });
 
-test("todo mod é alcançável: tecla, layout, outro mod, ou aberto à mão declarado no lock", () => {
+test("todo mod é alcançável: tecla, layout ou outro mod", () => {
   const keys = readFileSync(join(herdr, "herdr-app/keys.json"), "utf8");
   const layouts = readdirSync(join(herdr, "herdr-app/layouts"))
     .filter((f) => f.endsWith(".json"))
@@ -53,9 +53,6 @@ test("todo mod é alcançável: tecla, layout, outro mod, ou aberto à mão decl
   const opened = (name) => declared.some((other) => other !== name
     && readFileSync(join(modsDir, other, "main.js"), "utf8").includes(`openOverlay({ mod: "${name}"`));
   for (const name of declared) {
-    const referenced = opened(name) || keys.includes(name) || layouts.includes(`"${name}"`) || layouts.includes(`${name}`);
-    const manual = lock.mods[name].openedBy;
-    assert.ok(referenced || manual, `${name}: nem em layout/tecla, nem marked openedBy — órfão`);
-    if (!referenced) assert.ok(["cli", "palette"].includes(manual), `${name}: openedBy desconhecido ${manual}`);
+    assert.ok(opened(name) || keys.includes(name) || layouts.includes(name), `${name}: sem tecla, layout ou mod que o abra — órfão`);
   }
 });
