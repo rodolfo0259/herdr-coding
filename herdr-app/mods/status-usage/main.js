@@ -83,7 +83,7 @@ export default class WorkspaceStatus extends View {
     cx.timer.every(REFRESH_MS, (cx) => this.refresh(cx));
   }
 
-  refresh(cx, keys = this.providers) {
+  refresh(cx, wanted = this.providers) {
     const account = this.account = claudeHome();
     const load = (key, fn) => cx.spawn(async (cx) => {
       const usage = await fn().catch((e) => ({ error: String(e?.message ?? e) }));
@@ -92,7 +92,7 @@ export default class WorkspaceStatus extends View {
       cx.notify();
     });
     const fns = { claude: claudeUsage, opencode: opencodeUsage, codex: codexUsage };
-    for (const key of keys) load(key, fns[key]);
+    for (const key of wanted) load(key, fns[key]);
   }
 
   // The palette key as actually bound, not a hardcoded one; without a

@@ -6,8 +6,9 @@
 
 A principal é a de sempre (~/.claude, sem variável). Cada conta a mais é uma pasta própria usada
 como CLAUDE_CONFIG_DIR: login e .claude.json são dela; skills, plugins, configurações, instruções e
-histórico são links para ~/.claude. Credencial nunca é copiada nem impressa: quem grava é o claude.
-Refazer o login de uma conta da lista move a credencial nova para a pasta que ela já tinha.
+histórico são links para ~/.claude. O login nunca é copiado entre contas nem impresso; os servidores
+MCP do .claude.json são copiados ao adicionar, com os tokens que tiverem. Refazer o login de uma conta
+da lista leva a credencial nova para a pasta que ela já tinha.
 """
 import json
 import os
@@ -38,15 +39,18 @@ PROJECT_KEYS = (
 
 
 def read_state(path):
+    """O objeto do arquivo; {} se ele não existe, None se existe e não dá para ler."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def identity(state):
-    who = state.get("oauthAccount")
+    who = (state or {}).get("oauthAccount")
     return who if isinstance(who, dict) and who.get("emailAddress") else {}
 
 
@@ -55,10 +59,13 @@ def key_of(who):
 
 
 def found():
-    """[(id, home, identidade)]: a principal sempre; as outras, só com login concluído."""
+    """[(id, home, identidade)]: a principal sempre; as outras, com login concluído. A de arquivo ilegível
+    fica, sem identidade: se saísse, a escolha dela passaria para outra conta por uma leitura ruim."""
     extra = sorted(d for d in ROOT.iterdir() if d.is_dir()) if ROOT.is_dir() else []
-    logged = [(d.name, str(d), identity(read_state(d / ".claude.json"))) for d in extra]
-    return [("main", "", identity(read_state(HOME / ".claude.json")))] + [a for a in logged if a[2]]
+    states = [(d, read_state(d / ".claude.json")) for d in extra]
+    return [("main", "", identity(read_state(HOME / ".claude.json")))] + [
+        (d.name, str(d), identity(state)) for d, state in states if state is None or identity(state)
+    ]
 
 
 def accounts():
@@ -67,7 +74,7 @@ def accounts():
 
     def row(ident, home, who):
         email = who.get("emailAddress", "")
-        name = who.get("fullName") or who.get("displayName") or ""
+        name = who.get("fullName") or who.get("displayName") or ("" if who or not home else ".claude.json ilegível")
         # O mesmo e-mail pode ter um login por organização: aí a organização diz qual é qual.
         if email and emails.count(email) > 1 and who.get("organizationName"):
             name = " · ".join(p for p in (name, who["organizationName"]) if p)
@@ -82,7 +89,7 @@ def seed(home):
     names = [n for n in SHARED if (MAIN / n).exists()] + sorted(p.name for p in MAIN.glob("*.md"))
     for name in names:
         (home / name).symlink_to(MAIN / name)
-    main = read_state(HOME / ".claude.json")
+    main = read_state(HOME / ".claude.json") or {}
     state = {k: main[k] for k in STATE_KEYS if k in main}
     projects = {
         path: {k: p[k] for k in PROJECT_KEYS if k in p}
@@ -96,10 +103,14 @@ def seed(home):
 
 
 def renew(home, new):
-    """Move o login recém-feito para a pasta que a conta já tem: o id e as sessões abertas ficam."""
+    """Leva o login recém-feito para a pasta que a conta já tem: o id e as sessões abertas ficam."""
     credentials = new / ".credentials.json"
-    if not home or not credentials.is_file():  # a principal não é tocada; no macOS o login fica no keychain
+    fresh = read_state(credentials)
+    if not home or not fresh:  # a principal não é tocada; no macOS o login fica no keychain
         return "já estava na lista. Se o login dela venceu, use /login numa sessão dessa conta."
+    # O arquivo também guarda o login dos servidores MCP: o que o login novo não trouxe continua.
+    old = read_state(Path(home) / ".credentials.json") or {}
+    credentials.write_text(json.dumps({**old, **{k: v for k, v in fresh.items() if v}}), encoding="utf-8")
     os.replace(credentials, Path(home) / ".credentials.json")
     return "já estava na lista; o login foi renovado."
 
@@ -110,12 +121,13 @@ def login():
     home = Path(tempfile.mkdtemp(prefix=f"{int(time.time())}-", dir=ROOT))  # 0700
     keep = False
     try:
-        known = {key_of(who): home_of for _, home_of, who in found() if who}
         seed(home)
         rc = subprocess.run(["claude", "auth", "login"], env={**os.environ, "CLAUDE_CONFIG_DIR": str(home)}).returncode
         who = identity(read_state(home / ".claude.json"))
         if rc != 0 or not who:
             return 1, "Login não concluído. Nenhuma conta foi adicionada."
+        # Só agora: outro "Adicionar conta" pode ter terminado enquanto este login estava aberto.
+        known = {key_of(w): home_of for _, home_of, w in found() if w and home_of != str(home)}
         if key_of(who) in known:
             return 0, f"{who['emailAddress']} {renew(known[key_of(who)], home)}"
         keep = True

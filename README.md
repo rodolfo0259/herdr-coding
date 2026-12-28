@@ -195,16 +195,21 @@ Sessão aberta continua na conta em que nasceu, também quando volta de um reboo
   de lá.
 - **Como guarda:** a principal é o `~/.claude` de sempre. Cada conta a mais é uma pasta 0700 em
   `~/.local/share/herdr-devflow/accounts/claude/`, usada como `CLAUDE_CONFIG_DIR`, com login próprio.
-  Credencial nunca é copiada.
+  O login nunca é copiado de uma conta para outra. O Herdr guarda e-mail e nome das contas em
+  `~/.config/herdr-app/shared.json`, que o `export` não traz para cá.
 - **O que é comum:** skills, plugins, configurações, instruções e histórico são links para `~/.claude`.
   O que passar a existir em `~/.claude` depois não ganha link sozinho.
-- **O que é de cada conta:** o `.claude.json`. Servidores MCP e pastas confiáveis são copiados uma vez,
-  ao adicionar.
-- **Login vencido:** `/login` numa sessão da conta, ou, se não for a principal, "Adicionar conta" de novo (renova, não duplica).
+- **O que é de cada conta:** o `.claude.json`. Servidores MCP (com os tokens que estiverem na
+  configuração deles) e pastas confiáveis são copiados uma vez, ao adicionar.
+- **Login vencido:** `/login` numa sessão da conta. No Linux, "Adicionar conta" de novo também renova o
+  de uma conta adicional, sem duplicar.
+- **Conta que saiu da lista** (`/logout` ou pasta apagada): se era a escolhida, o Herdr avisa e volta para
+  a principal; depois de um novo `/login`, escolha de novo.
 - **Remover:** não há botão. Escolha outra conta e depois apague a pasta (os links somem, o que eles
   apontam fica).
 - **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e um script com o contrato de
-  `bin/herdr-claude-account` (`list` em JSON, `add` interativo).
+  `bin/herdr-claude-account` (`list` em JSON, `add` interativo) dão a aba no seletor. O e-mail do rodapé,
+  a cota e a retomada após reboot ainda são só do Claude.
 - No macOS a cota de uma conta adicional aparece como `—`.
 
 ## Mods de terceiros versionados

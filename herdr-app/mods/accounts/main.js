@@ -43,9 +43,15 @@ async function reload(agent) {
   const r = await exec(cmd, args);
   const accounts = r.code === 0 ? parseAccounts(r.stdout) : null;
   if (!accounts) throw new Error(r.stderr?.trim() || `${agent.list[0]}: rc ${r.code}`);
-  if (JSON.stringify(accounts) !== JSON.stringify(known()[agent.id])) setShared("accounts.known", { ...known(), [agent.id]: accounts });
   const was = selected()[agent.id];
-  if (was && !accounts.some((a) => a.id === was.id)) pick(agent, accounts[0]); // signed out or removed
+  const email = known()[agent.id]?.find((a) => a.id === was?.id)?.email;
+  if (JSON.stringify(accounts) !== JSON.stringify(known()[agent.id])) setShared("accounts.known", { ...known(), [agent.id]: accounts });
+  if (!was || accounts.some((a) => a.id === was.id)) return;
+  pick(agent, accounts[0]); // signed out or removed: say so, or the next sessions change account unnoticed
+  notify({
+    title: `Conta do ${agent.name} mudou`, level: "warning",
+    body: `${email || "A conta escolhida"} saiu da lista. As próximas sessões abrem em ${accounts[0].email || "uma conta sem login"}.`,
+  });
 }
 
 // The sign-in is local, so its tab never goes to a space of another machine.

@@ -22,10 +22,14 @@ const fs = require("fs");
 if (process.argv.slice(2).join(" ") !== "auth login") process.exit(9);
 if (process.env.FAKE_RC !== "0") process.exit(Number(process.env.FAKE_RC));
 const dir = process.env.CLAUDE_CONFIG_DIR;
+if (process.env.FAKE_DURING) { // outro "Adicionar conta" que termina enquanto este login está aberto
+  const { FAKE_DURING, CLAUDE_CONFIG_DIR, ...env } = process.env;
+  require("child_process").spawnSync(FAKE_DURING, ["add"], { env });
+}
 const file = dir + "/.claude.json";
 const state = JSON.parse(fs.readFileSync(file, "utf8"));
 fs.writeFileSync(file, JSON.stringify({ ...state, oauthAccount: JSON.parse(process.env.FAKE_ACCOUNT) }));
-fs.writeFileSync(dir + "/.credentials.json", JSON.stringify({ login: process.env.FAKE_LOGIN || "1" }));
+fs.writeFileSync(dir + "/.credentials.json", JSON.stringify({ login: process.env.FAKE_LOGIN || "1", mcpOAuth: {} }));
 if (process.env.FAKE_HANG) { fs.writeFileSync(process.env.FAKE_HANG, ""); setInterval(() => {}, 1000); }
 `;
 
@@ -127,14 +131,16 @@ test("add da mesma conta não duplica (nem a principal, nem uma adicional)", () 
 test("refazer o login de uma conta adicional troca a credencial dela, na mesma pasta", () => {
   const m = machine();
   try {
-    m.add(OTHER, 0, { FAKE_LOGIN: "vencido" });
+    m.add(OTHER);
     const before = m.list()[1];
+    const file = join(before.home, ".credentials.json");
+    writeFileSync(file, JSON.stringify({ login: "vencido", mcpOAuth: { demo: "login do servidor" } }));
     const r = m.add(OTHER, 0, { FAKE_LOGIN: "novo" });
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(m.list()[1], before, "o id mudou: a escolha e as sessões abertas perderiam a conta");
     assert.equal(m.dirs().length, 1);
-    const file = join(before.home, ".credentials.json");
-    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { login: "novo" });
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { login: "novo", mcpOAuth: { demo: "login do servidor" } },
+      "o login dos servidores MCP da conta se perdeu");
     assert.equal(m.add(MAIN, 0, { FAKE_LOGIN: "novo" }).status, 0);
     assert.equal(readFileSync(join(m.claude, ".credentials.json"), "utf8"), '{"segredo":"da-principal"}', "mexeu no login da principal");
   } finally { m.done(); }
@@ -168,12 +174,22 @@ test("mesmo e-mail em duas organizações: o nome diz qual é qual", () => {
   } finally { m.done(); }
 });
 
-test("pasta com estado ilegível não derruba a lista", () => {
+test("dois logins da mesma conta ao mesmo tempo não duplicam", () => {
+  const m = machine();
+  try {
+    assert.equal(m.add(OTHER, 0, { FAKE_DURING: script }).status, 0);
+    assert.equal(m.list().length, 2);
+    assert.equal(m.dirs().length, 1);
+  } finally { m.done(); }
+});
+
+test("estado ilegível não tira a conta da lista: a escolha não passa para outra sozinha", () => {
   const m = machine();
   try {
     m.add(OTHER);
-    writeFileSync(join(m.list()[1].home, ".claude.json"), "{ nao json");
-    assert.deepEqual(m.list().map((a) => a.id), ["main"]);
+    const { id, home, launch } = m.list()[1];
+    writeFileSync(join(home, ".claude.json"), "{ nao json");
+    assert.deepEqual(m.list()[1], { id, email: "", name: ".claude.json ilegível", home, launch });
   } finally { m.done(); }
 });
 
