@@ -1,5 +1,5 @@
 #!/bin/sh
-# Versão em tools/herdr/claude/herdr-resume-label.sh (instalar: tools/herdr/install.sh).
+# Versão em claude/herdr-resume-label.sh (instalar: install.sh).
 # Diz ao herdr-core como reabrir esta conversa quando o terminal voltar de um reboot ou queda
 # (OSC 7577, https://www.superlogical.com/rex/docs/build/program-resume). O pi reporta sozinho; o
 # claude não, então este hook de SessionStart reporta em nome dele, com o pid dele: o core

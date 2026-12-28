@@ -1,4 +1,4 @@
-# config do herdr-core (`hc`) — versão em tools/herdr/herdr-core/config.toml.
+# config do herdr-core (`hc`) — versão em herdr-core/config.toml.
 # `install.sh` copia para ~/.config/herdr-core/config.toml; `install.sh export` traz de volta.
 
 # hc não digita nada por conta própria. Com notes ligado (o default) toda nota de

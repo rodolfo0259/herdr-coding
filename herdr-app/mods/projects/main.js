@@ -26,7 +26,7 @@ import {
   baseName, ownerOf, topStatus, parsePlanList, parsePlanEvent, colorOf, planTitle, ago, pool, spaceOf, shellPane,
   inkArgs, tabName, baseRef, branchProblem, worktreeAdd, worktreeRemove, firstOutsideRepo, withAccount,
 } from "./lib.js";
-import { ENV } from "./config.js"; // vault, branch de homologação, prefixos: tools/herdr/.env
+import { ENV } from "./config.js"; // vault, branch de homologação, prefixos: .env
 import { openDocPane } from "./doc.js";
 
 const REFRESH = 15000; // git status of every listed checkout, while the window is in front

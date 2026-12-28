@@ -19,7 +19,7 @@ DEFAULTS = {
     "rejectedBranchPrefixes": [],
 }
 HEADER = (
-    "// Gerado por tools/herdr/install.sh a partir de tools/herdr/.env (modelo: .env.example).\n"
+    "// Gerado por install.sh a partir do .env (modelo: .env.example).\n"
     "// Esta cópia do repo tem os padrões neutros; o install grava os valores da máquina no mod\n"
     "// instalado. Não editar à mão.\n"
 )

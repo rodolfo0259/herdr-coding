@@ -13,7 +13,7 @@ import {
   closeOverlay, props, window, layout, home, nextCommand, checking,
 } from "herdr";
 import { baseName, ownerOf, rowLabel, RANK, kidStatus, duration, placeOf, spaceOf, agentTargets, withAccount } from "./lib.js";
-import { ENV } from "./config.js"; // HERDR_WORKSPACE_DIR: tools/herdr/.env
+import { ENV } from "./config.js"; // HERDR_WORKSPACE_DIR: .env
 
 const CONFIRM_MS = 3000; // a close asks again for this long
 const ICON = (name) => `mods/workspace-chrome/${name}.svg`;

@@ -1,5 +1,5 @@
 // Pure helpers for the projects sidebar. No herdr imports: `node --test` runs them as they are.
-import { ENV } from "./config.js"; // valores da máquina (tools/herdr/.env), gravados pelo install
+import { ENV } from "./config.js"; // valores da máquina (.env), gravados pelo install
 
 // Os blocos entre `shared:begin` e `shared:end` existem copiados em outros mods: o runtime do
 // Herdr recusa import fora da pasta do mod ("resolves outside the application directory"),

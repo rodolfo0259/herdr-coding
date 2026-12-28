@@ -1,6 +1,6 @@
 # ink — leitura longa de planos, specs e docs no painel do Herdr.
 # install.sh copia este arquivo para ~/.config/ink/config.toml; `install.sh export` traz de volta.
-# O ink não escolhe fonte: ela vem do terminal (tools/herdr/herdr-app/settings.json).
+# O ink não escolhe fonte: ela vem do terminal (herdr-app/settings.json).
 
 # O ink cobre 120 colunas por padrão, longo demais para prosa; ~90 mantém tabelas e código
 # legíveis sem a linha correr o olho pela tela inteira. Em painel estreito ele encolhe sozinho.
