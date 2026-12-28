@@ -1,0 +1,401 @@
+#!/usr/bin/env -S python3 -I
+"""Contas dos agents para o mod `accounts` do Herdr.
+
+  herdr-account <agent> list                    JSON [{id, email, name, home, launch}], a principal primeiro
+  herdr-account <agent> add                     adiciona uma conta, num terminal
+  herdr-account opencode-go run <id> <cmd>...   abre o OpenCode ou o Pi com a chave da conta
+
+claude, codex  A principal é a pasta de sempre, sem variável. Cada conta a mais é uma pasta com login
+               próprio (CLAUDE_CONFIG_DIR, CODEX_HOME); configuração, skills, instruções e conversas são
+               links para a principal. O login nunca é copiado entre contas nem impresso. Os servidores
+               MCP do .claude.json são copiados ao adicionar, com os tokens que tiverem.
+opencode-go    A conta é uma chave de API com um apelido, num arquivo 0600. A sessão recebe o caminho do
+               arquivo, nunca a chave.
+
+Adicionar de novo uma conta da lista renova o login (ou a chave) dela, na mesma pasta.
+"""
+import base64
+import fcntl
+import getpass
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+HOME = Path.home()
+ACCOUNTS = Path(os.environ.get("HERDR_ACCOUNTS_DIR") or HOME / ".local/share/herdr-devflow/accounts")
+
+# Marca a pasta de um login que ainda não terminou: não é conta, nem para a lista nem para outro login.
+PENDING = ".herdr-login"
+
+
+def read_state(path):
+    """O objeto do arquivo; {} se ele não existe, None se existe e não dá para ler."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_private(path, text):
+    """Grava 0600 de uma vez: quem lê vê o arquivo antigo ou o novo, nunca um pela metade."""
+    fd, temp = tempfile.mkstemp(dir=path.parent)  # 0600
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(temp, path)
+
+
+@contextmanager
+def one_at_a_time(root):
+    """Dois logins da mesma conta que terminam juntos: o segundo só confere depois que o primeiro entrou."""
+    fd = os.open(root, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def new_folder(root):
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return Path(tempfile.mkdtemp(prefix=f"{int(time.time())}-", dir=root))  # 0700
+
+
+class Claude:
+    id = "claude"
+    login = ("claude", "auth", "login")
+    main = HOME / ".claude"
+    main_state = HOME / ".claude.json"
+    state = ".claude.json"
+    credentials = ".credentials.json"
+    expired = "use /login numa sessão dessa conta"
+    # O que é comum às contas. Fora daqui fica por conta: login, daemon, sessões vivas, caches.
+    shared = (
+        "projects", "file-history", "history.jsonl", "plans", "todos", "tasks",
+        "skills", "agents", "commands", "rules", "hooks", "scripts", "output-styles", "workflows", "plugins",
+        "settings.json", "keybindings.json",
+    )
+    # Do .claude.json da principal só isto vem junto, uma vez. O resto identifica a conta dela.
+    state_keys = ("hasCompletedOnboarding", "lastOnboardingVersion", "theme", "installMethod", "autoUpdates", "mcpServers")
+    project_keys = (
+        "hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved", "hasClaudeMdExternalIncludesWarningShown",
+        "mcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers",
+    )
+
+    def env(self, home):
+        return {"CLAUDE_CONFIG_DIR": str(home)}
+
+    def identity(self, state):
+        who = (state or {}).get("oauthAccount")
+        if not isinstance(who, dict) or not who.get("emailAddress"):
+            return {}
+        return {
+            "email": who["emailAddress"], "name": who.get("fullName") or who.get("displayName") or "",
+            "org": who.get("organizationName") or "",
+            "key": (who.get("accountUuid") or who["emailAddress"], who.get("organizationUuid")),
+        }
+
+    def prepare(self, home):
+        """O .claude.json inicial, sem a identidade da principal."""
+        main = read_state(self.main_state) or {}
+        state = {k: main[k] for k in self.state_keys if k in main}
+        projects = {
+            path: {k: p[k] for k in self.project_keys if k in p}
+            for path, p in (main.get("projects") or {}).items() if isinstance(p, dict)
+        }
+        state["projects"] = {path: p for path, p in projects.items() if p}
+        # Pode ter token em mcpServers: nasce 600, como o claude o mantém.
+        write_private(home / self.state, json.dumps(state, indent=2, ensure_ascii=False))
+
+    def merge(self, old, fresh):
+        """O arquivo também guarda o login de cada servidor MCP: o que o login novo não trouxe continua. O do
+        Claude é trocado inteiro, para não misturar os dois."""
+        both = {**old, **{k: v for k, v in fresh.items() if v}}
+        return {
+            k: {**old[k], **v} if k != "claudeAiOauth" and isinstance(v, dict) and isinstance(old.get(k), dict) else v
+            for k, v in both.items()
+        }
+
+
+class Codex:
+    id = "codex"
+    login = ("codex", "login")
+    main = HOME / ".codex"
+    main_state = main / "auth.json"
+    state = credentials = "auth.json"
+    expired = "rode `codex login`"
+    # Fora daqui fica por conta: login, daemon, caches. O índice das conversas é o da principal (env).
+    shared = (
+        "sessions", "archived_sessions", "history.jsonl",
+        "config.toml", "hooks.json", "skills", "agents", "plugins", "prompts", "rules", "themes",
+    )
+
+    def env(self, home):
+        return {"CODEX_HOME": str(home), "CODEX_SQLITE_HOME": str(self.main)}
+
+    def identity(self, state):
+        state = state or {}
+        tokens = state.get("tokens") if isinstance(state.get("tokens"), dict) else {}
+        try:
+            payload = tokens["id_token"].split(".")[1]
+            who = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            plan = (who.get("https://api.openai.com/auth") or {}).get("chatgpt_plan_type") or ""
+            return {"email": who["email"], "name": who.get("name") or "", "org": plan, "key": (who.get("sub"), tokens.get("account_id"))}
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+            pass  # sem login do ChatGPT: pode ser uma chave de API
+        api = state.get("OPENAI_API_KEY")
+        if not isinstance(api, str) or not api:
+            return {}
+        return {"email": "", "name": "Chave de API", "org": "", "key": ("api", hashlib.sha256(api.encode()).hexdigest())}
+
+    def prepare(self, home):
+        """O que a principal ainda não tem nasce lá, antes dos links: senão a conta criaria as conversas dela."""
+        for name in ("sessions", "archived_sessions"):
+            (self.main / name).mkdir(parents=True, exist_ok=True)
+        if not (self.main / "history.jsonl").exists():
+            write_private(self.main / "history.jsonl", "")
+
+    def merge(self, old, fresh):
+        return fresh
+
+
+class Folders:
+    """Contas de um agent que guarda tudo numa pasta (Claude, Codex)."""
+
+    def __init__(self, agent):
+        self.agent = agent
+        self.root = ACCOUNTS / agent.id
+
+    def found(self):
+        """[(id, home, estado)]: a principal sempre; as outras, com login concluído. A de arquivo ilegível fica,
+        com estado None: se saísse, a escolha dela passaria para outra conta por uma leitura ruim."""
+        extra = sorted(d for d in self.root.iterdir() if d.is_dir()) if self.root.is_dir() else []
+        states = [(d.name, str(d), read_state(d / self.agent.state)) for d in extra if not (d / PENDING).exists()]
+        return [("main", "", read_state(self.agent.main_state))] + [
+            a for a in states if a[2] is None or self.agent.identity(a[2])
+        ]
+
+    def list(self):
+        rows = [(ident, home, state, self.agent.identity(state)) for ident, home, state in self.found()]
+        emails = [who.get("email") for *_, who in rows]
+
+        def row(ident, home, state, who):
+            email = who.get("email", "")
+            name = who.get("name", "") or (f"{self.agent.state} ilegível" if state is None else "")
+            # O mesmo e-mail pode ter um login por organização: aí ela diz qual é qual.
+            if email and emails.count(email) > 1:
+                name = " · ".join(p for p in (name, who["org"]) if p)
+            launch = ["env", *(f"{k}={v}" for k, v in self.agent.env(home).items())] if home else []
+            return {"id": ident, "email": email, "name": name, "home": home, "launch": launch}
+
+        return [row(*r) for r in rows]
+
+    def seed(self, home):
+        self.agent.prepare(home)
+        main = self.agent.main
+        for name in [n for n in self.agent.shared if (main / n).exists()] + sorted(p.name for p in main.glob("*.md")):
+            (home / name).symlink_to(main / name)
+
+    def renew(self, home, new):
+        """Leva o login recém-feito para a pasta que a conta já tem: o id e as sessões abertas ficam."""
+        fresh = read_state(new / self.agent.credentials)
+        if not home or not fresh:  # a principal não é tocada; no macOS o login do Claude fica no keychain
+            return f"já estava na lista. Se o login dela venceu, {self.agent.expired}."
+        target = Path(home) / self.agent.credentials
+        write_private(target, json.dumps(self.agent.merge(read_state(target) or {}, fresh)))
+        return "já estava na lista; o login foi renovado."
+
+    def add(self):
+        """rc e mensagem. A pasta nova só fica se o login criou uma conta que ainda não existia."""
+        agent = self.agent
+        if read_state(agent.main_state) is None:  # sem saber quem é a principal, ela entraria de novo
+            return 1, f"~/{agent.main_state.relative_to(HOME)} está ilegível. Corrija o arquivo antes de adicionar uma conta."
+        if not shutil.which(agent.login[0]):
+            return 1, f"`{agent.login[0]}` não está no PATH."
+        home = new_folder(self.root)
+        keep = False
+        try:
+            (home / PENDING).touch()
+            self.seed(home)
+            rc = subprocess.run(agent.login, env={**os.environ, **agent.env(home)}).returncode
+            who = agent.identity(read_state(home / agent.state))
+            if rc != 0 or not who:
+                return 1, "Login não concluído. Nenhuma conta foi adicionada."
+            label = who["email"] or who["name"]
+            with one_at_a_time(self.root):
+                known = {agent.identity(state)["key"]: home_of for _, home_of, state in self.found() if agent.identity(state)}
+                if who["key"] in known:
+                    return 0, f"{label} {self.renew(known[who['key']], home)}"
+                (home / PENDING).unlink()
+                keep = True
+            return 0, f"{label} adicionada. Escolha a conta no rodapé do Herdr."
+        finally:
+            if not keep:
+                shutil.rmtree(home)  # remove os links, não o que eles apontam
+
+
+class OpenCodeGo:
+    """Contas do OpenCode Go, que o OpenCode e o Pi usam: <id>/key, <id>/name e <id>/pi.js."""
+
+    root = ACCOUNTS / "opencode-go"
+    usage = os.environ.get("HERDR_GO_USAGE_URL") or "https://opencode.ai/inference/go/v1/usage"
+
+    def found(self):
+        """[(id, apelido)]: a principal, que é a primeira adicionada, e as outras."""
+        ids = sorted(d.name for d in self.root.iterdir() if (d / "key").is_file()) if self.root.is_dir() else []
+        ids = [i for i in ids if i == "main"] + [i for i in ids if i != "main"]
+        return [(i, (self.root / i / "name").read_text(encoding="utf-8")) for i in ids]
+
+    def saved_elsewhere(self):
+        """As credenciais salvas nos próprios agents: enquanto existem, vencem a da conta escolhida. O login do
+        Console (`opencode`) também, se a organização dele tem o Go: o provider passa a ser dele."""
+        out = []
+        db = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "opencode/opencode.db"
+        try:
+            with closing(sqlite3.connect(f"file:{urllib.parse.quote(str(db))}?mode=ro", uri=True)) as q:
+                saved = {row[0] for row in q.execute("select integration_id from credential")}
+                names = {"opencode-go": "a chave salva no OpenCode", "opencode": "o login do Console"}
+                out += [name for ident, name in names.items() if ident in saved]
+        except sqlite3.Error:
+            pass  # sem banco ou sem a tabela: o OpenCode não tem nada salvo
+        pi = Path(os.environ.get("PI_CODING_AGENT_DIR") or HOME / ".pi/agent") / "auth.json"
+        if "opencode-go" in (read_state(pi) or {}):
+            out.append("a chave salva no Pi")
+        return out
+
+    def list(self):
+        found = self.found()
+        if not found or found[0][0] != "main":
+            found = [("main", ""), *found]
+        saved = self.saved_elsewhere()
+        name = f"Vale {' e '.join(saved)}" if saved else ""
+
+        def row(ident, label):
+            extra = ident != "main"
+            return {
+                "id": ident, "email": label, "name": name, "home": str(self.root / ident) if extra else "",
+                "launch": [str(Path(__file__).resolve()), "opencode-go", "run", ident] if extra else [],
+            }
+
+        return [row(*r) for r in found]
+
+    def check(self, key):
+        """True, False se o Go recusou a chave, None se não deu para perguntar."""
+        # Mesmo endpoint e agente da barra de cota (mods/status-usage).
+        headers = {"Authorization": f"Bearer {key}", "User-Agent": "herdr-status-usage/1.0"}
+        try:
+            urllib.request.urlopen(urllib.request.Request(self.usage, headers=headers), timeout=15).close()
+            return True
+        except urllib.error.HTTPError as e:
+            return False if e.code in (401, 403) else None
+        except OSError:
+            return None
+
+    def save(self, home, label, key):
+        # O Pi guarda o `-e` no comando de retomada: a sessão volta de um reboot na mesma conta.
+        command = json.dumps(f"!cat {shlex.quote(str(home / 'key'))}")
+        write_private(home / "pi.js", (
+            "// Gerado por herdr-account: o Pi desta sessão usa a chave desta conta.\n"
+            f'export default (pi) => pi.registerProvider("opencode-go", {{ apiKey: {command} }});\n'
+        ))
+        write_private(home / "name", label)
+        write_private(home / "key", key)  # por último: é ela que faz a pasta ser uma conta
+
+    def add(self):
+        label = input("Apelido da conta (ex.: pessoal): ").strip()
+        ask = getpass.getpass if sys.stdin.isatty() else input
+        key = ask("Chave do OpenCode Go (não aparece ao colar): ").strip()
+        if not label or not label.isprintable() or len(label) > 60:
+            return 1, "O apelido precisa ter de 1 a 60 caracteres. Nenhuma conta foi adicionada."
+        if not key or not key.isascii() or not key.isprintable() or " " in key:
+            return 1, "Isso não parece uma chave. Nenhuma conta foi adicionada."
+        valid = self.check(key)
+        if valid is False:
+            return 1, "O OpenCode Go recusou a chave. Nenhuma conta foi adicionada."
+        note = "" if valid else " Não deu para conferir a chave agora."
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with one_at_a_time(self.root):
+            found = self.found()
+            for ident, name in found:
+                if name.casefold() == label.casefold():
+                    write_private(self.root / ident / "key", key)
+                    return 0, f"{name} já estava na lista; a chave foi trocada.{note}"
+                if (self.root / ident / "key").read_text(encoding="utf-8") == key:
+                    return 1, f"Essa chave já é a da conta {name}. Nenhuma conta foi adicionada."
+            if any(ident == "main" for ident, _ in found):
+                self.save(new_folder(self.root), label, key)
+                return 0, f"{label} adicionada. Escolha a conta no rodapé do Herdr.{note}"
+            (self.root / "main").mkdir(mode=0o700, exist_ok=True)
+            self.save(self.root / "main", label, key)
+        return 0, f"{label} adicionada como principal. Falta apontar o OpenCode e o Pi para ela (README do Herdr).{note}"
+
+    def run(self, ident, argv):
+        home = self.root / ident
+        if ident not in [i for i, _ in self.found()]:
+            print("Esta conta do OpenCode Go não existe mais. Escolha outra no rodapé do Herdr.")
+            pause()
+            return 1
+        name, *args = argv
+        env = dict(os.environ)
+        if name == "pi":
+            args = ["-e", str(home / "pi.js"), *args]
+        else:
+            # Sem --standalone o OpenCode usa um serviço em segundo plano, que é um só e não vê esta variável.
+            args = ["--standalone", *args]
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(
+                {"providers": {"opencode-go": {"settings": {"apiKey": f"{{file:{home / 'key'}}}"}}}}
+            )
+        os.execvpe(name, [name, *args], env)
+
+
+def pause():
+    try:
+        input("Enter para fechar. ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+
+
+def add(accounts):
+    # Fechar a aba no meio do login também passa pelo `finally` de quem criou a pasta.
+    for sig in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(sig, lambda *_: sys.exit(1))
+    try:
+        rc, message = accounts.add()
+    except (EOFError, KeyboardInterrupt):
+        rc, message = 1, "Login cancelado. Nenhuma conta foi adicionada."
+    print(f"\n{message}")
+    pause()
+    return rc
+
+
+def main(argv):
+    agents = {"claude": Folders(Claude()), "codex": Folders(Codex()), "opencode-go": OpenCodeGo()}
+    accounts = agents.get(argv[0]) if argv else None
+    if accounts and argv[1:] == ["list"]:
+        print(json.dumps(accounts.list(), ensure_ascii=False))
+        return 0
+    if accounts and argv[1:] == ["add"]:
+        return add(accounts)
+    if argv[:2] == ["opencode-go", "run"] and len(argv) > 3 and argv[3] in ("opencode", "pi"):
+        return accounts.run(argv[2], argv[3:])
+    print("uso: herdr-account claude|codex|opencode-go list|add\n     herdr-account opencode-go run <id> opencode|pi [args]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

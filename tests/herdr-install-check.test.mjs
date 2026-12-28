@@ -28,7 +28,7 @@ function machine() {
   cpSync(join(herdr, "herdr/config.toml"), join(core, "config.toml"));
   cpSync(join(herdr, "herdr-core/config.toml"), join(hcore, "config.toml"));
   cpSync(join(herdr, "ink/config.toml"), join(xdg, "ink/config.toml"));
-  for (const f of ["herdr-chat-env", "herdr-claude-account"]) cpSync(join(herdr, "bin", f), join(bin, f));
+  for (const f of ["herdr-chat-env", "herdr-account"]) cpSync(join(herdr, "bin", f), join(bin, f));
   cpSync(join(herdr, "claude/herdr-resume-label.sh"), join(claude, "hooks/herdr-resume-label.sh"));
   // HERDR_ENV_FILE aponta para um .env que não existe: a máquina de teste usa os padrões neutros,
   // que são o que o repo versiona. O .env real desta máquina não entra no teste.
@@ -71,13 +71,13 @@ test("check: mod, layout, keys, settings, config do herdr e do ink velhos → rc
     writeFileSync(join(m.core, "config.toml"), "# velho\n");
     writeFileSync(join(m.hcore, "config.toml"), "# velho\n");
     writeFileSync(join(m.bin, "herdr-chat-env"), "#!/usr/bin/env bash\n");
-    writeFileSync(join(m.bin, "herdr-claude-account"), "# velho\n");
+    writeFileSync(join(m.bin, "herdr-account"), "# velho\n");
     writeFileSync(join(m.hcore, "templates/pi-chat.md"), "---\ncommand: '/no/env/pi'\n---\n");
     writeFileSync(join(m.xdg, "ink/config.toml"), "width = 120\n");
     const r = m.check();
     assert.equal(r.status, 1, r.stdout + r.stderr);
     for (const what of ["mod projects", "layout dev", "keys.json", "settings.json", "herdr/config.toml",
-      "herdr-core/config.toml", "ink/config.toml", "bin/herdr-chat-env", "bin/herdr-claude-account",
+      "herdr-core/config.toml", "ink/config.toml", "bin/herdr-chat-env", "bin/herdr-account",
       "template pi-chat"]) {
       assert.match(r.stdout, new RegExp(`differs: ${what.replace(".", "\\.")}\\b`), `não nomeou ${what}:\n${r.stdout}`);
     }

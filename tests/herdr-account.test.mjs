@@ -1,4 +1,4 @@
-// `herdr-claude-account`: uma pasta CLAUDE_CONFIG_DIR por conta do Claude. O que estes testes seguram:
+// `herdr-account claude`: uma pasta CLAUDE_CONFIG_DIR por conta do Claude. O que estes testes seguram:
 // a conta nova nunca recebe credencial nem identidade da principal, um login cancelado não deixa
 // resto, e remover a pasta de uma conta não segue os links até a pasta principal.
 import { test } from "node:test";
@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const script = resolve(dirname(fileURLToPath(import.meta.url)), "../bin/herdr-claude-account");
+const script = resolve(dirname(fileURLToPath(import.meta.url)), "../bin/herdr-account");
 const MAIN = { emailAddress: "ana@exemplo", fullName: "Ana", accountUuid: "u-1", organizationUuid: "o-1", organizationName: "Casa" };
 const OTHER = { emailAddress: "bia@exemplo", fullName: "Bia", accountUuid: "u-2", organizationUuid: "o-2", organizationName: "Loja" };
 
@@ -24,7 +24,7 @@ if (process.env.FAKE_RC !== "0") process.exit(Number(process.env.FAKE_RC));
 const dir = process.env.CLAUDE_CONFIG_DIR;
 if (process.env.FAKE_DURING) { // outro "Adicionar conta" que termina enquanto este login está aberto
   const { FAKE_DURING, CLAUDE_CONFIG_DIR, ...env } = process.env;
-  require("child_process").spawnSync(FAKE_DURING, ["add"], { env });
+  require("child_process").spawnSync(FAKE_DURING, ["claude", "add"], { env });
 }
 const file = dir + "/.claude.json";
 const state = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -32,7 +32,7 @@ fs.writeFileSync(file, JSON.stringify({ ...state, oauthAccount: JSON.parse(proce
 fs.writeFileSync(dir + "/.credentials.json", JSON.stringify({ login: process.env.FAKE_LOGIN || "1", mcpOAuth: {}, ...JSON.parse(process.env.FAKE_CREDENTIALS || "{}") }));
 if (process.env.FAKE_LIST) {
   const { CLAUDE_CONFIG_DIR, ...env } = process.env;
-  fs.writeFileSync(env.FAKE_LIST, require("child_process").spawnSync(env.FAKE_SCRIPT, ["list"], { env }).stdout);
+  fs.writeFileSync(env.FAKE_LIST, require("child_process").spawnSync(env.FAKE_SCRIPT, ["claude", "list"], { env }).stdout);
 }
 if (process.env.FAKE_TOGETHER) { // termina junto com o outro login: espera os dois chegarem aqui
   fs.writeFileSync(process.env.FAKE_TOGETHER + "/" + process.pid, "");
@@ -63,9 +63,9 @@ function machine({ account = MAIN } = {}) {
   const env = { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}`, HERDR_ACCOUNTS_DIR: accounts };
   delete env.CLAUDE_CONFIG_DIR;
   const run = (args, over = {}) => spawnSync(script, args, { encoding: "utf8", input: "\n", env: { ...env, ...over } });
-  const add = (who, rc = 0, over = {}) => run(["add"], { FAKE_ACCOUNT: JSON.stringify(who), FAKE_RC: String(rc), ...over });
+  const add = (who, rc = 0, over = {}) => run(["claude", "add"], { FAKE_ACCOUNT: JSON.stringify(who), FAKE_RC: String(rc), ...over });
   const list = () => {
-    const r = run(["list"]);
+    const r = run(["claude", "list"]);
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
@@ -158,7 +158,7 @@ test("fechar a aba no meio do login não deixa resto", async () => {
   for (const signal of ["SIGHUP", "SIGTERM"]) {
     const m = machine();
     const ready = join(m.home, "esperando");
-    const child = spawn(script, ["add"], {
+    const child = spawn(script, ["claude", "add"], {
       stdio: "ignore", env: { ...m.env, FAKE_ACCOUNT: JSON.stringify(OTHER), FAKE_RC: "0", FAKE_HANG: ready },
     });
     const exited = once(child, "exit");
@@ -202,7 +202,7 @@ test("dois logins da mesma conta que terminam juntos deixam uma conta", async ()
     mkdirSync(together);
     try {
       const env = { ...m.env, FAKE_ACCOUNT: JSON.stringify(OTHER), FAKE_RC: "0", FAKE_TOGETHER: together };
-      const exits = [1, 2].map(() => once(spawn(script, ["add"], { stdio: "ignore", env }), "exit"));
+      const exits = [1, 2].map(() => once(spawn(script, ["claude", "add"], { stdio: "ignore", env }), "exit"));
       assert.deepEqual((await Promise.all(exits)).map(([code]) => code), [0, 0]);
       assert.equal(m.list().length, 2, `rodada ${round}`);
       assert.equal(m.dirs().length, 1, `rodada ${round}`);

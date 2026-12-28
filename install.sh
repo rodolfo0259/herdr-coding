@@ -74,7 +74,7 @@ export_live() {
   [[ -f "$ink_cfg" ]] && cp "$ink_cfg" "$repo/ink/"
   cp "$bin/herdr-mermaid" "$share/render.mjs" "$repo/bin/"
   [[ -f "$bin/herdr-chat-env" ]] && cp "$bin/herdr-chat-env" "$repo/bin/"
-  [[ -f "$bin/herdr-claude-account" ]] && cp "$bin/herdr-claude-account" "$repo/bin/"
+  [[ -f "$bin/herdr-account" ]] && cp "$bin/herdr-account" "$repo/bin/"
   [[ -f "$claude/hooks/herdr-resume-label.sh" ]] && cp "$claude/hooks/herdr-resume-label.sh" "$repo/claude/"
   cp "$claude/scripts/herdr-plan-open.sh" "$repo/claude/"
   echo "exported to $repo — review with: git -C $repo diff --stat"
@@ -159,10 +159,11 @@ install_resume() {
   echo "  claude resume hook"
 }
 
-# Lista e adiciona contas do Claude Code; o mod accounts chama pelo caminho ~/.local/bin.
+# Lista e adiciona contas dos agents; o mod accounts chama pelo caminho ~/.local/bin.
 install_accounts() {
-  install -D -m 755 "$repo/bin/herdr-claude-account" "$bin/herdr-claude-account"
-  echo "  claude accounts"
+  install -D -m 755 "$repo/bin/herdr-account" "$bin/herdr-account"
+  rm -f "$bin/herdr-claude-account" # o nome de quando só havia contas do Claude
+  echo "  agent accounts"
 }
 
 # Chat templates do hc run (pi/claude/codex): mesmo texto que o herdr-chat instala, mas o
@@ -225,7 +226,7 @@ check_drift() {
   cmp -s "$repo/herdr/config.toml" "$core/config.toml" || differs herdr/config.toml
   cmp -s "$repo/herdr-core/config.toml" "$hcore/config.toml" || differs herdr-core/config.toml
   cmp -s "$repo/bin/herdr-chat-env" "$bin/herdr-chat-env" || differs bin/herdr-chat-env
-  cmp -s "$repo/bin/herdr-claude-account" "$bin/herdr-claude-account" || differs bin/herdr-claude-account
+  cmp -s "$repo/bin/herdr-account" "$bin/herdr-account" || differs bin/herdr-account
   if [[ -x "$subagent" ]]; then
     for p in pi claude codex; do
       render_chat_template "$p" | cmp -s - "$hcore/templates/$p-chat.md" || differs "template $p-chat"

@@ -2,8 +2,8 @@
 // click opens the picker, this same mod as a popup (props().overlay): a tab per agent (its icon), that
 // agent's accounts, and "Adicionar conta", which runs the agent's own sign-in in a new tab.
 // Picking one only changes the next sessions: shared("accounts.selected") is read by whoever starts an
-// agent (terminals-list, projects) and by the quota (status-usage). Open ones stay in their account.
-// Credentials never come through here: bin/herdr-claude-account only prints who the accounts are.
+// agent (terminals-list, projects, new-menu-dev) and by the quota (status-usage). Open ones stay in
+// their account. Credentials never come through here: bin/herdr-account only prints who the accounts are.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -20,7 +20,10 @@ const command = ([name, ...args]) => [`${home()}/.local/bin/${name}`, ...args];
 const known = () => shared("accounts.known") ?? {};
 const selected = () => shared("accounts.selected") ?? {};
 const current = (agent) => currentOf(known()[agent.id], selected()[agent.id]);
-const pick = (agent, account) => setShared("accounts.selected", { ...selected(), [agent.id]: selectionOf(account) });
+const pick = (agent, account) => setShared("accounts.selected", {
+  ...selected(), ...Object.fromEntries(agent.runs.map((command) => [command, selectionOf(account)])),
+});
+const accountLabel = (agent) => { const a = current(agent); return a ? labelOf(a) : "…"; };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -42,7 +45,7 @@ async function reload(agent) {
   const [cmd, ...args] = command(agent.list);
   const r = await exec(cmd, args);
   const accounts = r.code === 0 ? parseAccounts(r.stdout) : null;
-  if (!accounts) throw new Error(r.stderr?.trim() || `${agent.list[0]}: rc ${r.code}`);
+  if (!accounts) throw new Error(`${agent.name}: ${r.stderr?.trim() || `rc ${r.code}`}`);
   const was = selected()[agent.id];
   const email = known()[agent.id]?.find((a) => a.id === was?.id)?.email;
   if (JSON.stringify(accounts) !== JSON.stringify(known()[agent.id])) setShared("accounts.known", { ...known(), [agent.id]: accounts });
@@ -74,8 +77,9 @@ export default class Accounts extends View {
 
   refresh(cx, then) {
     cx.spawn(async (cx) => {
-      this.error = null;
-      for (const agent of AGENTS) await reload(agent).catch((e) => { this.error = String(e?.message ?? e); });
+      const failed = [];
+      for (const agent of AGENTS) await reload(agent).catch((e) => failed.push(String(e?.message ?? e)));
+      this.error = failed.length ? failed.join("\n") : null;
       then?.();
       cx.notify();
     });
@@ -84,7 +88,8 @@ export default class Accounts extends View {
   // Reads the accounts first: the popup's height is set when it opens, and one may have just signed in.
   open(cx) {
     this.refresh(cx, () => {
-      if (this.error) return notify({ title: "Contas indisponíveis", body: this.error });
+      if (this.error) notify({ title: "Contas indisponíveis", body: this.error });
+      if (!AGENTS.some((a) => known()[a.id])) return;
       const most = Math.max(...AGENTS.map((a) => known()[a.id]?.length ?? 0));
       openOverlay({ mod: "accounts", kind: "popup", width: 268, height: 40 + Math.min(6, most) * ROW + 47 });
     });
@@ -118,7 +123,7 @@ export default class Accounts extends View {
     const t = theme();
     if (props()?.overlay) return this.picker(t);
     const collapsed = narrow();
-    // Closed, it says who the first agent runs as; with more agents, each one's account is a tab away.
+    // Closed, it says who the first agent runs as; the tooltip says it for each one.
     const agent = AGENTS[0];
     const account = current(agent);
     const label = account ? labelOf(account) : this.error ? "Contas indisponíveis" : "…";
@@ -126,7 +131,7 @@ export default class Accounts extends View {
       .when(collapsed, (el) => el.px(0).items_center())
       .child(h_flex().id("account").h(30).px(8).gap(9).items_center().rounded(8).cursor_pointer()
         .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip(this.error ?? `${agent.name}: ${label}\nVale para as próximas sessões`)
+        .tooltip(this.error ?? [...AGENTS.map((a) => `${a.name}: ${accountLabel(a)}`), "Vale para as próximas sessões"].join("\n"))
         .when(collapsed, (el) => el.w(32).px(0).justify_center())
         .on_click((_e, cx) => this.open(cx))
         .child(agentIcon(agent, 14, t.foreground))
