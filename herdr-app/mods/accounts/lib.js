@@ -24,5 +24,8 @@ export function parseAccounts(stdout) {
 /** The picked account; the main one (first) when nothing is picked or the picked one is gone. */
 export const currentOf = (accounts, selected) => accounts?.find((a) => a.id === selected?.id) ?? accounts?.[0] ?? null;
 
+/** How an account shows: its e-mail; without one, what is wrong with it (`name`), or that nobody signed in. */
+export const labelOf = ({ email, name }) => email || name || "Sem login";
+
 /** What the other mods read: enough to start a session, no e-mail or name. */
 export const selectionOf = ({ id, home, launch }) => ({ id, home, launch });

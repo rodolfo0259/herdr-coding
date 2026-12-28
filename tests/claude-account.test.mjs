@@ -29,7 +29,15 @@ if (process.env.FAKE_DURING) { // outro "Adicionar conta" que termina enquanto e
 const file = dir + "/.claude.json";
 const state = JSON.parse(fs.readFileSync(file, "utf8"));
 fs.writeFileSync(file, JSON.stringify({ ...state, oauthAccount: JSON.parse(process.env.FAKE_ACCOUNT) }));
-fs.writeFileSync(dir + "/.credentials.json", JSON.stringify({ login: process.env.FAKE_LOGIN || "1", mcpOAuth: {} }));
+fs.writeFileSync(dir + "/.credentials.json", JSON.stringify({ login: process.env.FAKE_LOGIN || "1", mcpOAuth: {}, ...JSON.parse(process.env.FAKE_CREDENTIALS || "{}") }));
+if (process.env.FAKE_LIST) {
+  const { CLAUDE_CONFIG_DIR, ...env } = process.env;
+  fs.writeFileSync(env.FAKE_LIST, require("child_process").spawnSync(env.FAKE_SCRIPT, ["list"], { env }).stdout);
+}
+if (process.env.FAKE_TOGETHER) { // termina junto com o outro login: espera os dois chegarem aqui
+  fs.writeFileSync(process.env.FAKE_TOGETHER + "/" + process.pid, "");
+  while (fs.readdirSync(process.env.FAKE_TOGETHER).length < 2);
+}
 if (process.env.FAKE_HANG) { fs.writeFileSync(process.env.FAKE_HANG, ""); setInterval(() => {}, 1000); }
 `;
 
@@ -171,6 +179,56 @@ test("mesmo e-mail em duas organizações: o nome diz qual é qual", () => {
   try {
     m.add({ ...MAIN, organizationUuid: "o-9", organizationName: "Trabalho" });
     assert.deepEqual(m.list().map((a) => [a.email, a.name]), [["ana@exemplo", "Ana · Casa"], ["ana@exemplo", "Ana · Trabalho"]]);
+  } finally { m.done(); }
+});
+
+test("renovar junta os logins de MCP por servidor; o do Claude é só o novo", () => {
+  const m = machine();
+  try {
+    m.add(OTHER);
+    const file = join(m.list()[1].home, ".credentials.json");
+    writeFileSync(file, JSON.stringify({ claudeAiOauth: { t: "velho", sobra: 1 }, mcpOAuth: { a: "velho", b: "fica" } }));
+    m.add(OTHER, 0, { FAKE_CREDENTIALS: JSON.stringify({ claudeAiOauth: { t: "novo" }, mcpOAuth: { a: "novo" } }) });
+    const { claudeAiOauth, mcpOAuth } = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(claudeAiOauth, { t: "novo" });
+    assert.deepEqual(mcpOAuth, { a: "novo", b: "fica" });
+  } finally { m.done(); }
+});
+
+test("dois logins da mesma conta que terminam juntos deixam uma conta", async () => {
+  for (let round = 0; round < 6; round++) {
+    const m = machine();
+    const together = join(m.home, "juntos");
+    mkdirSync(together);
+    try {
+      const env = { ...m.env, FAKE_ACCOUNT: JSON.stringify(OTHER), FAKE_RC: "0", FAKE_TOGETHER: together };
+      const exits = [1, 2].map(() => once(spawn(script, ["add"], { stdio: "ignore", env }), "exit"));
+      assert.deepEqual((await Promise.all(exits)).map(([code]) => code), [0, 0]);
+      assert.equal(m.list().length, 2, `rodada ${round}`);
+      assert.equal(m.dirs().length, 1, `rodada ${round}`);
+    } finally { m.done(); }
+  }
+});
+
+test("login em andamento não aparece na lista", () => {
+  const m = machine();
+  const seen = join(m.home, "lista");
+  try {
+    m.add(OTHER, 0, { FAKE_LIST: seen, FAKE_SCRIPT: script });
+    assert.equal(JSON.parse(readFileSync(seen, "utf8")).length, 1);
+    assert.equal(m.list().length, 2);
+  } finally { m.done(); }
+});
+
+test("principal ilegível: a lista diz, e adicionar para antes do login", () => {
+  const m = machine();
+  try {
+    writeFileSync(join(m.home, ".claude.json"), "{ nao json");
+    assert.deepEqual(m.list(), [{ id: "main", email: "", name: ".claude.json ilegível", home: "", launch: [] }]);
+    const r = m.add(MAIN);
+    assert.equal(r.status, 1);
+    assert.ok(r.stdout.includes(".claude.json"), r.stdout);
+    assert.deepEqual(m.dirs(), [], "duplicou a principal");
   } finally { m.done(); }
 });
 

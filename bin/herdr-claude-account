@@ -10,6 +10,7 @@ histórico são links para ~/.claude. O login nunca é copiado entre contas nem 
 MCP do .claude.json são copiados ao adicionar, com os tokens que tiverem. Refazer o login de uma conta
 da lista leva a credencial nova para a pasta que ela já tinha.
 """
+import fcntl
 import json
 import os
 import shutil
@@ -18,11 +19,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 HOME = Path.home()
 MAIN = HOME / ".claude"
 ROOT = Path(os.environ.get("HERDR_ACCOUNTS_DIR") or HOME / ".local/share/herdr-devflow/accounts") / "claude"
+
+# Marca a pasta de um login que ainda não terminou: não é conta, nem para a lista nem para outro login.
+PENDING = ".herdr-login"
 
 # O que é comum às contas. Fora daqui fica por conta: login, daemon, sessões vivas, caches.
 SHARED = (
@@ -59,22 +64,21 @@ def key_of(who):
 
 
 def found():
-    """[(id, home, identidade)]: a principal sempre; as outras, com login concluído. A de arquivo ilegível
-    fica, sem identidade: se saísse, a escolha dela passaria para outra conta por uma leitura ruim."""
+    """[(id, home, estado)]: a principal sempre; as outras, com login concluído. A de arquivo ilegível fica,
+    com estado None: se saísse, a escolha dela passaria para outra conta por uma leitura ruim."""
     extra = sorted(d for d in ROOT.iterdir() if d.is_dir()) if ROOT.is_dir() else []
-    states = [(d, read_state(d / ".claude.json")) for d in extra]
-    return [("main", "", identity(read_state(HOME / ".claude.json")))] + [
-        (d.name, str(d), identity(state)) for d, state in states if state is None or identity(state)
-    ]
+    states = [(d.name, str(d), read_state(d / ".claude.json")) for d in extra if not (d / PENDING).exists()]
+    return [("main", "", read_state(HOME / ".claude.json"))] + [a for a in states if a[2] is None or identity(a[2])]
 
 
 def accounts():
     rows = found()
-    emails = [who.get("emailAddress", "") for _, _, who in rows]
+    emails = [identity(state).get("emailAddress", "") for _, _, state in rows]
 
-    def row(ident, home, who):
+    def row(ident, home, state):
+        who = identity(state)
         email = who.get("emailAddress", "")
-        name = who.get("fullName") or who.get("displayName") or ("" if who or not home else ".claude.json ilegível")
+        name = who.get("fullName") or who.get("displayName") or (".claude.json ilegível" if state is None else "")
         # O mesmo e-mail pode ter um login por organização: aí a organização diz qual é qual.
         if email and emails.count(email) > 1 and who.get("organizationName"):
             name = " · ".join(p for p in (name, who["organizationName"]) if p)
@@ -108,32 +112,53 @@ def renew(home, new):
     fresh = read_state(credentials)
     if not home or not fresh:  # a principal não é tocada; no macOS o login fica no keychain
         return "já estava na lista. Se o login dela venceu, use /login numa sessão dessa conta."
-    # O arquivo também guarda o login dos servidores MCP: o que o login novo não trouxe continua.
+    # O arquivo também guarda o login de cada servidor MCP: o que o login novo não trouxe continua. O do
+    # Claude é trocado inteiro, para não misturar os dois.
     old = read_state(Path(home) / ".credentials.json") or {}
-    credentials.write_text(json.dumps({**old, **{k: v for k, v in fresh.items() if v}}), encoding="utf-8")
+    both = {**old, **{k: v for k, v in fresh.items() if v}}
+    merged = {
+        k: {**old[k], **v} if k != "claudeAiOauth" and isinstance(v, dict) and isinstance(old.get(k), dict) else v
+        for k, v in both.items()
+    }
+    credentials.write_text(json.dumps(merged), encoding="utf-8")
     os.replace(credentials, Path(home) / ".credentials.json")
     return "já estava na lista; o login foi renovado."
 
 
+@contextmanager
+def one_at_a_time():
+    """Dois logins da mesma conta que terminam juntos: o segundo só confere depois que o primeiro entrou."""
+    fd = os.open(ROOT, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def login():
     """rc e mensagem. A pasta nova só fica se o login criou uma conta que ainda não existia."""
+    if read_state(HOME / ".claude.json") is None:  # sem saber quem é a principal, ela entraria de novo
+        return 1, "~/.claude.json está ilegível. Corrija o arquivo antes de adicionar uma conta."
+    if not shutil.which("claude"):
+        return 1, "`claude` não está no PATH."
     ROOT.mkdir(parents=True, exist_ok=True, mode=0o700)
     home = Path(tempfile.mkdtemp(prefix=f"{int(time.time())}-", dir=ROOT))  # 0700
     keep = False
     try:
+        (home / PENDING).touch()
         seed(home)
         rc = subprocess.run(["claude", "auth", "login"], env={**os.environ, "CLAUDE_CONFIG_DIR": str(home)}).returncode
         who = identity(read_state(home / ".claude.json"))
         if rc != 0 or not who:
             return 1, "Login não concluído. Nenhuma conta foi adicionada."
-        # Só agora: outro "Adicionar conta" pode ter terminado enquanto este login estava aberto.
-        known = {key_of(w): home_of for _, home_of, w in found() if w and home_of != str(home)}
-        if key_of(who) in known:
-            return 0, f"{who['emailAddress']} {renew(known[key_of(who)], home)}"
-        keep = True
+        with one_at_a_time():
+            known = {key_of(identity(state)): home_of for _, home_of, state in found() if identity(state)}
+            if key_of(who) in known:
+                return 0, f"{who['emailAddress']} {renew(known[key_of(who)], home)}"
+            (home / PENDING).unlink()
+            keep = True
         return 0, f"{who['emailAddress']} adicionada. Escolha a conta no rodapé do Herdr."
-    except FileNotFoundError:
-        return 1, "`claude` não está no PATH."
     finally:
         if not keep:
             shutil.rmtree(home)  # remove os links, não o que eles apontam

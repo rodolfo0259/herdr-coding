@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const mod = resolve(dirname(fileURLToPath(import.meta.url)), "../herdr-app/mods/accounts");
-const { AGENTS, parseAccounts, currentOf, selectionOf } = await import(join(mod, "lib.js"));
+const { AGENTS, parseAccounts, currentOf, selectionOf, labelOf } = await import(join(mod, "lib.js"));
 
 const MAIN = { id: "main", email: "ana@exemplo", name: "Ana", home: "", launch: [] };
 const OTHER = { id: "b", email: "bia@exemplo", name: "Bia", home: "/contas/b", launch: ["env", "CLAUDE_CONFIG_DIR=/contas/b"] };
@@ -36,6 +36,12 @@ test("currentOf: a escolhida; se ela sumiu ou não há escolha, a principal", ()
   assert.equal(currentOf([MAIN], selectionOf(OTHER)).id, "main");
   assert.equal(currentOf([], undefined), null);
   assert.equal(currentOf(undefined, undefined), null);
+});
+
+test("labelOf: o e-mail; sem ele, o problema da conta; sem os dois, sem login", () => {
+  assert.equal(labelOf(OTHER), OTHER.email);
+  assert.equal(labelOf({ ...MAIN, email: "", name: ".claude.json ilegível" }), ".claude.json ilegível");
+  assert.equal(labelOf({ ...MAIN, email: "", name: "" }), "Sem login");
 });
 
 test("selectionOf: só o que abre a sessão, sem e-mail nem nome", () => {

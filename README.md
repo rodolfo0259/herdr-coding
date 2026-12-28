@@ -208,8 +208,8 @@ Sessão aberta continua na conta em que nasceu, também quando volta de um reboo
 - **Remover:** não há botão. Escolha outra conta e depois apague a pasta (os links somem, o que eles
   apontam fica).
 - **Outro agent:** um item em `AGENTS` (`mods/accounts/lib.js`) e um script com o contrato de
-  `bin/herdr-claude-account` (`list` em JSON, `add` interativo) dão a aba no seletor. O e-mail do rodapé,
-  a cota e a retomada após reboot ainda são só do Claude.
+  `bin/herdr-claude-account` (`list` em JSON, `add` interativo) dão a aba no seletor. O rodapé
+  mostra só a conta do Claude, e só nele a cota e a retomada após reboot seguem a conta.
 - No macOS a cota de uma conta adicional aparece como `—`.
 
 ## Mods de terceiros versionados

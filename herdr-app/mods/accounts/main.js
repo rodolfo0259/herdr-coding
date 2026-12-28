@@ -10,7 +10,7 @@ import { v_flex, h_flex } from "gpui-base";
 import {
   exec, home, spaces, run, theme, shared, setShared, openOverlay, closeOverlay, props, layout, checking, notify,
 } from "herdr";
-import { AGENTS, parseAccounts, currentOf, selectionOf } from "./lib.js";
+import { AGENTS, parseAccounts, currentOf, selectionOf, labelOf } from "./lib.js";
 
 const REFRESH_MS = 60 * 1000; // a /login or /logout made in a terminal shows up by then
 const ROW = 46;
@@ -101,8 +101,8 @@ export default class Accounts extends View {
     const row = (a) => h_flex().id(`account-${a.id}`).h(ROW).flex_none().px(8).gap(9).rounded(7).items_center().cursor_pointer()
       .hover((el) => el.bg(t.hover)).on_click(() => { pick(agent, a); close(); })
       .child(v_flex().flex_1().min_w(0)
-        .child(div().truncate().text_color(t.foreground).child(a.email || "Sem login"))
-        .when(Boolean(a.name), (el) => el.child(div().truncate().text_size(11.5).text_color(t.dim).child(a.name))))
+        .child(div().truncate().text_color(t.foreground).child(labelOf(a)))
+        .when(Boolean(a.email && a.name), (el) => el.child(div().truncate().text_size(11.5).text_color(t.dim).child(a.name))))
       .when(a.id === on, (el) => el.child(svg(ICON("check")).size(14).flex_none().text_color(t.foreground)));
     return v_flex().size_full().bg(t.popover).text_size(12.8)
       .child(h_flex().h(40).flex_none().px(6).gap(4).items_center().border_b(1).border_color(t.border).children(AGENTS.map(tab)))
@@ -121,7 +121,7 @@ export default class Accounts extends View {
     // Closed, it says who the first agent runs as; with more agents, each one's account is a tab away.
     const agent = AGENTS[0];
     const account = current(agent);
-    const label = account ? account.email || "Sem login" : this.error ? "Contas indisponíveis" : "…";
+    const label = account ? labelOf(account) : this.error ? "Contas indisponíveis" : "…";
     return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(5).text_size(13)
       .when(collapsed, (el) => el.px(0).items_center())
       .child(h_flex().id("account").h(30).px(8).gap(9).items_center().rounded(8).cursor_pointer()
