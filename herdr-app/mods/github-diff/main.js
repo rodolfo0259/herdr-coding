@@ -205,8 +205,9 @@ export default class SnappyDiff extends View {
 
   async start(cx, given = props() ?? {}) {
     const token = (this.startToken = (this.startToken ?? 0) + 1);
-    if (following()) this.handle.focus();
     [this.prefs, this.lastReviewed] = await Promise.all([readPrefs(), readLastReviewed()]);
+    // Only after the await: render() also starts this when the target changes, and focus() throws there.
+    if (following()) this.handle.focus();
     // Whoever opened it can name what to show: { repo, base, head } or { repo, pr }. Otherwise
     // the focused terminal's repository.
     const dir = given.repo ?? focused()?.cwd;
