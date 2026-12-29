@@ -8,9 +8,9 @@ os mods que ele usa, as teclas e um instalador. Clone, rode `./install.sh` e a m
 
 ## Demo
 
-[![Demo do herdr-coding: Claude Code e Pi na mesma janela, cada um na sua conta, com diff, spec e atalhos](assets/demo-v1.png)](assets/demo-v1.mp4)
+https://github.com/user-attachments/assets/f9b11a58-9f01-4944-9fa7-b8c7084d932f
 
-[▶ Assistir a demo](assets/demo-v1.mp4) (48 s, com som): abrir Claude Code e Pi no space escolhido, trocar
+Demo de 48 s, com som ([baixar o .mp4](assets/demo-v1.mp4)): abrir Claude Code e Pi no space escolhido, trocar
 de conta, ver o diff da worktree e a spec no ink, e andar entre panes, abas, agents e spaces pelo
 teclado.
 
